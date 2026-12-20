@@ -15,6 +15,7 @@ export function resolveMp4ExportRouting({
 	exportBackendPreference,
 	experimentalNvidiaCudaExport,
 	nvidiaCudaExportAvailable,
+	safeExport = true,
 }: {
 	smokeExportConfig: Pick<
 		SmokeExportConfig,
@@ -25,11 +26,13 @@ export function resolveMp4ExportRouting({
 	exportBackendPreference: ExportBackendPreference;
 	experimentalNvidiaCudaExport: boolean;
 	nvidiaCudaExportAvailable: boolean;
+	safeExport?: boolean;
 }): Mp4ExportRouting {
 	const pipelineModel = smokeExportConfig.enabled
 		? (smokeExportConfig.pipelineModel ?? "modern")
 		: (settings.pipelineModel ?? exportPipelineModel);
 	const useExperimentalNativeExport =
+		!safeExport &&
 		pipelineModel === "modern" &&
 		(smokeExportConfig.enabled ? smokeExportConfig.useNativeExport : true);
 	const useExperimentalNvidiaCudaExport =
@@ -40,7 +43,7 @@ export function resolveMp4ExportRouting({
 			: smokeExportConfig.enabled
 				? (smokeExportConfig.backendPreference ??
 					(smokeExportConfig.useNativeExport ? "breeze" : "webcodecs"))
-				: useExperimentalNativeExport
+				: safeExport || useExperimentalNativeExport
 					? "auto"
 					: (settings.backendPreference ?? exportBackendPreference);
 

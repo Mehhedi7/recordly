@@ -19,6 +19,7 @@ it.each(["mp4", "gif"] as const)("shows %s frame rate in the main export setting
 				gifLoop
 				gifSizePreset="medium"
 				advancedExportSettings={advanced}
+				safeExport
 				nativeMetalExport
 				nvidiaCudaExportAvailable
 			/>,
@@ -27,10 +28,12 @@ it.each(["mp4", "gif"] as const)("shows %s frame rate in the main export setting
 	expect(basic).toContain("FPS");
 	expect(basic).not.toContain("NVIDIA CUDA");
 	if (format === "mp4") {
+		expect(basic).toContain("Safe export (don&#x27;t use the native GPU helper)");
 		expect(basic).toContain("Use Native Metal export (beta)");
 		expect(basic).toContain("Advanced");
 		expect(render(true)).toContain("NVIDIA CUDA");
 	} else {
+		expect(basic).not.toContain("Safe export");
 		expect(basic).not.toContain("Native Metal");
 		expect(basic).not.toContain("Advanced");
 	}

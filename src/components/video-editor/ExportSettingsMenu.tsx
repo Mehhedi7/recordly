@@ -36,6 +36,8 @@ interface ExportSettingsMenuProps {
 	exportPipelineModel?: ExportPipelineModel;
 	nativeMetalExport?: boolean;
 	onNativeMetalExportChange?: (enabled: boolean) => void;
+	safeExport?: boolean;
+	onSafeExportChange?: (enabled: boolean) => void;
 	experimentalNvidiaCudaExport?: boolean;
 	onExperimentalNvidiaCudaExportChange?: (enabled: boolean) => void;
 	nvidiaCudaExportAvailable?: boolean;
@@ -75,6 +77,8 @@ export function ExportSettingsMenu({
 	exportPipelineModel = "modern",
 	nativeMetalExport,
 	onNativeMetalExportChange,
+	safeExport,
+	onSafeExportChange,
 	experimentalNvidiaCudaExport = false,
 	onExperimentalNvidiaCudaExportChange,
 	nvidiaCudaExportAvailable = false,
@@ -198,6 +202,29 @@ export function ExportSettingsMenu({
 								label: String(value),
 							}))}
 						/>
+						{!linkMode && !isLegacyModel && safeExport !== undefined && (
+							<div className="space-y-1">
+								<Checkbox isSelected={safeExport} onChange={onSafeExportChange}>
+									<Checkbox.Content>
+										<Checkbox.Control>
+											<Checkbox.Indicator />
+										</Checkbox.Control>
+										<Label className="text-xs">
+											{tSettings(
+												"export.safeExport",
+												"Safe export (don't use the native GPU helper)",
+											)}
+										</Label>
+									</Checkbox.Content>
+								</Checkbox>
+								<Description className="text-xs">
+									{tSettings(
+										"export.safeExportHint",
+										"Uses Breeze + FFmpeg or WebCodecs and avoids launching recordly-gpu-export.exe.",
+									)}
+								</Description>
+							</div>
+						)}
 						{!linkMode && !isLegacyModel && nativeMetalExport !== undefined && (
 							<Checkbox
 								isSelected={nativeMetalExport}

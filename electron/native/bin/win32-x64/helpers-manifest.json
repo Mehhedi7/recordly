@@ -5,24 +5,24 @@
   "helpers": {
     "wgc-capture": {
       "binaryName": "wgc-capture.exe",
-      "binarySha256": "5d1ef494269805800bf8a54c7d5f70d3a8e5c51bc3149cbda9fbd685b8e88a21",
+      "binarySha256": "52ae2ddd7962592e54a819e8a66499a67d81d43df7d23827ebccfb3a2c1b3848",
       "sourceDir": "electron/native/wgc-capture",
-      "sourceFingerprint": "c5d4257c7cb8eb0da5291c880cfd3abf396e25f7b4461ab3fcaa11622ed84b39",
-      "updatedAt": "2026-12-10T09:58:13.897Z"
+      "sourceFingerprint": "3b833a24e3a27b4c65e54ceeee8408d65fb5022fcb36d03581c3965916cdc682",
+      "updatedAt": "2026-12-20T08:56:20.006Z"
     },
     "cursor-monitor": {
       "binaryName": "cursor-monitor.exe",
-      "binarySha256": "dcc87decdd9b884f53e0984df5ec7e32b3b2e7516fe99023acf1e93c0893696c",
+      "binarySha256": "9763a9dd7ce0f5b68860bf2a02f54dbe76c8ec02c848c9aec25323a1e147e283",
       "sourceDir": "electron/native/cursor-monitor",
-      "sourceFingerprint": "5581d735caab2b099828f99798ee41a484b4379b6a9244f62bb1b55844b9507c",
-      "updatedAt": "2026-11-22T01:53:45.543Z"
+      "sourceFingerprint": "e116a25ca203d336bc82baaa4b0aa019951b204da4f397d5c9d08a6b794f6d67",
+      "updatedAt": "2026-12-20T08:56:33.079Z"
     },
     "recordly-gpu-export": {
       "binaryName": "recordly-gpu-export.exe",
-      "binarySha256": "39d75f7b9d5f6b58006087f181eeb13d705eb426a80f4afc40a28f308dbaefa8",
+      "binarySha256": "b671f0f685c9983ae7c7c2b43ced8c6f117a704d41cbb27b6eaedf387e379630",
       "sourceDir": "electron/native/gpu-export-probe",
       "sourceFingerprint": "3a3aade0267baa136c0bc1e2386942842910d920039a62a1e56ac7f0dec0ccbb",
-      "updatedAt": "2026-11-22T01:48:36.414Z"
+      "updatedAt": "2026-12-20T08:56:26.337Z"
     },
     "recordly-nvidia-cuda-compositor": {
       "binaryName": "recordly-nvidia-cuda-compositor.exe",

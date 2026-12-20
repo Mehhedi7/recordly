@@ -40,7 +40,7 @@ export function EditorExportCard({
 	onRecordNew,
 }: Props) {
 	const { isExporting, exportError, exportedFilePath, hasPendingExportSave } = session;
-	const { exportDisplayProgress, exportPhaseLabel, exportHeadlines } = status;
+	const { exportDisplayProgress, exportPhaseLabel, exportHeadlines, runtimeLabel } = status;
 	const label = t("editor.exportStatus.exporting", "Exporting");
 	const closeLabel = isExporting
 		? t("common.actions.cancel", "Cancel")
@@ -63,12 +63,21 @@ export function EditorExportCard({
 			autoDismiss={!isExporting && !exportError && Boolean(exportedFilePath)}
 		>
 			{isExporting ? (
-				<ExportProgressIndicator
-					label={label}
-					phase={exportPhaseLabel}
-					headlines={exportHeadlines}
-					value={exportDisplayProgress}
-				/>
+				<>
+					<ExportProgressIndicator
+						label={label}
+						phase={exportPhaseLabel}
+						headlines={exportHeadlines}
+						value={exportDisplayProgress}
+					/>
+					{runtimeLabel && (
+						<p className="text-center text-xs text-muted" data-export-runtime-label>
+							{t("editor.exportStatus.path", "Path: {{path}}", {
+								path: runtimeLabel,
+							})}
+						</p>
+					)}
+				</>
 			) : exportError ? (
 				<>
 					<p role="status" className="editor-export-card-status" data-tone="danger">
@@ -125,6 +134,13 @@ export function EditorExportCard({
 						<CheckCircle size={14} weight="fill" aria-hidden />
 						{t("editor.exportStatus.complete", "Export complete")}
 					</p>
+					{runtimeLabel && (
+						<p className="text-xs text-muted" data-export-runtime-label>
+							{t("editor.exportStatus.path", "Path: {{path}}", {
+								path: runtimeLabel,
+							})}
+						</p>
+					)}
 					{format === "gif" && session.gifOptimization && (
 						<GifOptimizationResult summary={session.gifOptimization} />
 					)}

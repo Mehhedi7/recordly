@@ -105,6 +105,7 @@ export async function runMp4Export(context: ExportBranchContext): Promise<Export
 		exportBackendPreference,
 		experimentalNvidiaCudaExport,
 		nvidiaCudaExportAvailable,
+		safeExport: exportSettings.safeExport,
 	});
 	const sharing = options?.destination === "share";
 	const plan = billingRef.current;
@@ -139,6 +140,7 @@ export async function runMp4Export(context: ExportBranchContext): Promise<Export
 		!sharing && useExperimentalNativeExport && exportSettings.nativeMetalExport === true;
 	diagnostics.record("configured", {
 		nativeMetalExport,
+		safeExport: exportSettings.safeExport !== false,
 		width: exportWidth,
 		height: exportHeight,
 		frameRate: selectedMp4FrameRate,

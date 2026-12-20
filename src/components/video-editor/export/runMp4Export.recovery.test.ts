@@ -584,6 +584,7 @@ it.each([
 ] as const)("routes %s exports with the Metal checkbox set to %s", async (destination, checked, expected) => {
 	const { value } = context(destination);
 	value.input.exportSettings.nativeMetalExport = checked;
+	value.input.exportSettings.safeExport = false;
 	mocks.modernExport.mockResolvedValueOnce({ success: true, blob: new Blob(["mp4"]) });
 	await runMp4Export(value);
 	expect(mocks.modernConstruct).toHaveBeenCalledWith(

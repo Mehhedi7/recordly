@@ -16,6 +16,7 @@ import { DEFAULT_MP4_EXPORT_FRAME_RATE } from "../exportPreferences";
 import type { CaptionCue, ClipRegion } from "../types";
 
 const METAL_SETTING = "recordly.export.nativeMetal";
+const SAFE_EXPORT_SETTING = "recordly.export.safeExport";
 
 export function useExportSettings(
 	preferences: EditorPreferences,
@@ -56,6 +57,14 @@ export function useExportSettings(
 		setMetal(enabled);
 		if (!saveAppSetting(METAL_SETTING, enabled))
 			console.warn("[export] Could not persist Metal preference");
+	};
+	const [safeExport, setSafeExportState] = useState(
+		() => loadAppSetting<boolean>(SAFE_EXPORT_SETTING) !== false,
+	);
+	const setSafeExport = (enabled: boolean) => {
+		setSafeExportState(enabled);
+		if (!saveAppSetting(SAFE_EXPORT_SETTING, enabled))
+			console.warn("[export] Could not persist safe export preference");
 	};
 	const [gifOptimizeSize, setGifOptimizeSize] = useState(false);
 	const [gifLoop, setGifLoop] = useState(preferences.gifLoop);
@@ -111,6 +120,8 @@ export function useExportSettings(
 		metalAvailable,
 		nativeMetalExport,
 		setNativeMetalExport,
+		safeExport,
+		setSafeExport,
 		publishDestination,
 		setPublishDestination,
 		includeCaptionSidecar,

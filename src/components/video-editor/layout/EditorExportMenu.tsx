@@ -256,6 +256,8 @@ export function EditorExportMenu(props: Props) {
 				exportSettings.metalAvailable ? exportSettings.nativeMetalExport : undefined
 			}
 			onNativeMetalExportChange={exportSettings.setNativeMetalExport}
+			safeExport={exportSettings.safeExport}
+			onSafeExportChange={exportSettings.setSafeExport}
 			advancedExportSettings={exportSettings.advancedExportSettings}
 			onAdvancedExportSettingsChange={exportSettings.setAdvancedExportSettings}
 			customExportResolution={exportSettings.customExportResolution}
