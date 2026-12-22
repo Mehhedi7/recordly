@@ -10,6 +10,12 @@ import {
 	getClipSourceStartMs,
 	getTimelineDurationMs,
 } from "@/components/video-editor/types";
+import {
+	createClickSoundBuffer,
+	getClickSoundEventsMs,
+	hasActiveClickSound,
+	mapClickEventsToOutputTimesSec,
+} from "@/lib/audio/clickSounds";
 import { buildResolvedAudioPlan } from "@/lib/exporter/audioRoutingEngine";
 import { estimateCompanionAudioStartDelaySeconds } from "@/lib/mediaTiming";
 import { AudioMediaProcessor } from "./audioMediaProcessor";
@@ -21,6 +27,7 @@ import {
 	OFFLINE_AUDIO_SAMPLE_RATE,
 	OFFLINE_CHUNK_DURATION_SEC,
 	OFFLINE_ENCODE_CHUNK_FRAMES,
+	type OfflineClickSoundOptions,
 	type PreparedOfflineRender,
 	resolveSourceTrackGain,
 	softLimitOfflineMixPeaksInPlace,
@@ -41,6 +48,7 @@ export class OfflineAudioProcessor extends AudioMediaProcessor {
 		clipRegions: ClipRegion[] | undefined,
 		muxer: VideoMuxer,
 		sourceAudioTrackSettingsByClip?: Record<string, SourceAudioTrackSettings>,
+		clickSoundOptions?: OfflineClickSoundOptions,
 	): Promise<void> {
 		const prepared = await this.prepareOfflineRender(
 			videoUrl,
@@ -52,6 +60,7 @@ export class OfflineAudioProcessor extends AudioMediaProcessor {
 			sourceAudioTrackSettings,
 			clipRegions,
 			sourceAudioTrackSettingsByClip,
+			clickSoundOptions,
 		);
 		if (this.cancelled) return;
 		await this.renderAndEncodeChunked(prepared, muxer);
@@ -67,6 +76,7 @@ export class OfflineAudioProcessor extends AudioMediaProcessor {
 		sourceAudioTrackSettings?: SourceAudioTrackSettings,
 		clipRegions?: ClipRegion[],
 		sourceAudioTrackSettingsByClip?: Record<string, SourceAudioTrackSettings>,
+		clickSoundOptions?: OfflineClickSoundOptions,
 	): Promise<PreparedOfflineRender> {
 		if (this.cancelled) throw new Error("Export cancelled");
 		this.onProgress?.(0);
@@ -135,8 +145,9 @@ export class OfflineAudioProcessor extends AudioMediaProcessor {
 		this.onProgress?.(0.2);
 
 		// Determine source duration for timeline calculation
+		const clickSoundActive = hasActiveClickSound(clickSoundOptions);
 		const primaryBuffer = mainBufferEntry?.buffer ?? companionEntries[0]?.buffer ?? null;
-		if (!primaryBuffer && regionEntries.length === 0) {
+		if (!primaryBuffer && regionEntries.length === 0 && !clickSoundActive) {
 			if (this.cancelled) throw new Error("Export cancelled");
 			const sources: string[] = resolvedPlan.playbackPaths.map((path) => {
 				const track = getSourceTrackIdFromPath(path);
@@ -151,8 +162,16 @@ export class OfflineAudioProcessor extends AudioMediaProcessor {
 		let sourceDurationSec: number;
 		if (mainBufferEntry?.buffer) {
 			sourceDurationSec = mainBufferEntry.buffer.duration;
-		} else if (resolvedPlan.playbackPaths.length > 0 || regionEntries.length > 0) {
+		} else if (
+			resolvedPlan.playbackPaths.length > 0 ||
+			regionEntries.length > 0 ||
+			clickSoundActive
+		) {
 			sourceDurationSec = await this.getMediaDurationSec(videoUrl);
+			if (!(sourceDurationSec > 0) && clickSoundActive) {
+				const events = getClickSoundEventsMs(clickSoundOptions?.cursorTelemetry);
+				sourceDurationSec = events.length > 0 ? events[events.length - 1] / 1000 + 0.5 : 0;
+			}
 		} else {
 			sourceDurationSec = primaryBuffer?.duration ?? 0;
 		}
@@ -206,11 +225,24 @@ export class OfflineAudioProcessor extends AudioMediaProcessor {
 				endSec: Math.max(0, clip.endMs / 1000),
 			}));
 
+		const clickSound =
+			clickSoundActive && clickSoundOptions?.cursorClickSound
+				? {
+						style: clickSoundOptions.cursorClickSound.style,
+						volume: Math.max(0, Math.min(1, clickSoundOptions.cursorClickSound.volume)),
+						outputTimesSec: mapClickEventsToOutputTimesSec(
+							getClickSoundEventsMs(clickSoundOptions.cursorTelemetry),
+							slices,
+						),
+					}
+				: undefined;
+
 		return {
 			usesClipTimeline: clipRegions !== undefined,
 			mainBufferEntry,
 			companionEntries,
 			regionEntries,
+			clickSound,
 			mutedSourceOutputRangesSec,
 			slices,
 			outputDurationMs,
@@ -394,6 +426,16 @@ export class OfflineAudioProcessor extends AudioMediaProcessor {
 				);
 			}
 
+			// Schedule synthesized click sounds
+			if (prepared.clickSound && prepared.clickSound.outputTimesSec.length > 0) {
+				this.scheduleClickSoundsForChunk(
+					offlineCtx,
+					prepared.clickSound,
+					outputOffsetSec,
+					chunkSec,
+				);
+			}
+
 			const rendered = await offlineCtx.startRendering();
 			if (this.cancelled) break;
 			softLimitOfflineMixPeaksInPlace(rendered);
@@ -402,6 +444,37 @@ export class OfflineAudioProcessor extends AudioMediaProcessor {
 
 			outputOffsetSec += chunkSec;
 			this.onProgress?.(0.3 + (outputOffsetSec / totalOutputSec) * 0.7);
+		}
+	}
+
+	// Schedule synthesized cursor click sounds that overlap the chunk window.
+	protected scheduleClickSoundsForChunk(
+		ctx: OfflineAudioContext,
+		clickSound: NonNullable<PreparedOfflineRender["clickSound"]>,
+		chunkOutputStartSec: number,
+		chunkDurationSec: number,
+	): void {
+		if (clickSound.volume <= 0 || clickSound.outputTimesSec.length === 0) return;
+		const buffer = createClickSoundBuffer(ctx, clickSound.style);
+		const gainNode = ctx.createGain();
+		gainNode.gain.value = Math.max(0, Math.min(1, clickSound.volume));
+		gainNode.connect(ctx.destination);
+
+		const chunkEndSec = chunkOutputStartSec + chunkDurationSec;
+		for (const outputTimeSec of clickSound.outputTimesSec) {
+			const clickEndSec = outputTimeSec + buffer.duration;
+			if (clickEndSec <= chunkOutputStartSec || outputTimeSec >= chunkEndSec) continue;
+			const localStartSec = Math.max(0, outputTimeSec - chunkOutputStartSec);
+			const bufferOffsetSec = Math.max(0, chunkOutputStartSec - outputTimeSec);
+			const maxDurationSec = Math.min(
+				buffer.duration - bufferOffsetSec,
+				chunkDurationSec - localStartSec,
+			);
+			if (maxDurationSec <= 0.0005) continue;
+			const source = ctx.createBufferSource();
+			source.buffer = buffer;
+			source.connect(gainNode);
+			source.start(localStartSec, bufferOffsetSec, maxDurationSec);
 		}
 	}
 

@@ -6,11 +6,13 @@ import type {
 	SourceAudioTrackSettings,
 	SpeedRegion,
 } from "@/components/video-editor/types";
+import { hasActiveClickSound } from "@/lib/audio/clickSounds";
 import {
 	hasClipSourceAudioOverrides,
 	hasNonDefaultSourceTrackSettings,
 	MIN_SPEED_REGION_DELTA_MS,
 	MP4_AUDIO_CODEC,
+	type OfflineClickSoundOptions,
 	resolveAudioTimestampOffsetUs,
 	type TrimLikeRegion,
 } from "./audioProcessorShared";
@@ -161,6 +163,7 @@ export class AudioProcessor extends AudioTranscodeProcessor {
 		sourceAudioTrackSettings?: SourceAudioTrackSettings,
 		clipRegions?: ClipRegion[],
 		sourceAudioTrackSettingsByClip?: Record<string, SourceAudioTrackSettings>,
+		clickSoundOptions?: OfflineClickSoundOptions,
 	): Promise<void> {
 		const sortedTrims = trimRegions
 			? [...trimRegions].sort((a, b) => a.startMs - b.startMs)
@@ -196,28 +199,45 @@ export class AudioProcessor extends AudioTranscodeProcessor {
 			requiresLegacyMacMicSidecarMix ||
 			hasTimedCompanionAudio;
 
-		// When speed edits, audio regions, or multiple audio sources need mixing, use offline AudioContext pipeline.
+		// When speed edits, audio regions, click sounds, or multiple audio sources need mixing, use offline AudioContext pipeline.
 		if (
 			requiresClipTimelineRendering(clipRegions) ||
 			sortedSpeedRegions.length > 0 ||
 			sortedAudioRegions.length > 0 ||
 			needsSourceAudioMixing ||
+			hasActiveClickSound(clickSoundOptions) ||
 			hasNonDefaultSourceTrackSettings(sourceAudioTrackSettings) ||
 			hasClipSourceAudioOverrides(clipRegions, sourceAudioTrackSettingsByClip) ||
 			(clipRegions ?? []).some((clip) => Boolean(clip.muted))
 		) {
-			await this.renderAndMuxOfflineAudio(
-				videoUrl,
-				sortedTrims,
-				sortedSpeedRegions,
-				sortedAudioRegions,
-				sortedSourceAudioFallbackPaths,
-				sourceAudioFallbackStartDelayMsByPath,
-				sourceAudioTrackSettings,
-				clipRegions,
-				muxer,
-				sourceAudioTrackSettingsByClip,
-			);
+			if (clickSoundOptions !== undefined) {
+				await this.renderAndMuxOfflineAudio(
+					videoUrl,
+					sortedTrims,
+					sortedSpeedRegions,
+					sortedAudioRegions,
+					sortedSourceAudioFallbackPaths,
+					sourceAudioFallbackStartDelayMsByPath,
+					sourceAudioTrackSettings,
+					clipRegions,
+					muxer,
+					sourceAudioTrackSettingsByClip,
+					clickSoundOptions,
+				);
+			} else {
+				await this.renderAndMuxOfflineAudio(
+					videoUrl,
+					sortedTrims,
+					sortedSpeedRegions,
+					sortedAudioRegions,
+					sortedSourceAudioFallbackPaths,
+					sourceAudioFallbackStartDelayMsByPath,
+					sourceAudioTrackSettings,
+					clipRegions,
+					muxer,
+					sourceAudioTrackSettingsByClip,
+				);
+			}
 			return;
 		}
 
@@ -241,18 +261,34 @@ export class AudioProcessor extends AudioTranscodeProcessor {
 			console.warn(
 				"[AudioProcessor] Could not read a supported sidecar audio track; trying offline rendering",
 			);
-			await this.renderAndMuxOfflineAudio(
-				videoUrl,
-				sortedTrims,
-				[],
-				[],
-				routingPolicy.playbackPaths,
-				sourceAudioFallbackStartDelayMsByPath,
-				sourceAudioTrackSettings,
-				clipRegions,
-				muxer,
-				sourceAudioTrackSettingsByClip,
-			);
+			if (clickSoundOptions !== undefined) {
+				await this.renderAndMuxOfflineAudio(
+					videoUrl,
+					sortedTrims,
+					[],
+					[],
+					routingPolicy.playbackPaths,
+					sourceAudioFallbackStartDelayMsByPath,
+					sourceAudioTrackSettings,
+					clipRegions,
+					muxer,
+					sourceAudioTrackSettingsByClip,
+					clickSoundOptions,
+				);
+			} else {
+				await this.renderAndMuxOfflineAudio(
+					videoUrl,
+					sortedTrims,
+					[],
+					[],
+					routingPolicy.playbackPaths,
+					sourceAudioFallbackStartDelayMsByPath,
+					sourceAudioTrackSettings,
+					clipRegions,
+					muxer,
+					sourceAudioTrackSettingsByClip,
+				);
+			}
 			return;
 		}
 
@@ -298,18 +334,34 @@ export class AudioProcessor extends AudioTranscodeProcessor {
 		// Only add a replacement when the fast path wrote no audio. A failed
 		// decode or mux may have written chunks and must propagate its error.
 		console.warn("[AudioProcessor] Fast demux produced no audio; trying offline rendering");
-		await this.renderAndMuxOfflineAudio(
-			videoUrl,
-			sortedTrims,
-			sortedSpeedRegions,
-			sortedAudioRegions,
-			sortedSourceAudioFallbackPaths,
-			sourceAudioFallbackStartDelayMsByPath,
-			sourceAudioTrackSettings,
-			clipRegions,
-			muxer,
-			sourceAudioTrackSettingsByClip,
-		);
+		if (clickSoundOptions !== undefined) {
+			await this.renderAndMuxOfflineAudio(
+				videoUrl,
+				sortedTrims,
+				sortedSpeedRegions,
+				sortedAudioRegions,
+				sortedSourceAudioFallbackPaths,
+				sourceAudioFallbackStartDelayMsByPath,
+				sourceAudioTrackSettings,
+				clipRegions,
+				muxer,
+				sourceAudioTrackSettingsByClip,
+				clickSoundOptions,
+			);
+		} else {
+			await this.renderAndMuxOfflineAudio(
+				videoUrl,
+				sortedTrims,
+				sortedSpeedRegions,
+				sortedAudioRegions,
+				sortedSourceAudioFallbackPaths,
+				sourceAudioFallbackStartDelayMsByPath,
+				sourceAudioTrackSettings,
+				clipRegions,
+				muxer,
+				sourceAudioTrackSettingsByClip,
+			);
+		}
 	}
 
 	async renderEditedAudioTrack(
@@ -322,6 +374,7 @@ export class AudioProcessor extends AudioTranscodeProcessor {
 		sourceAudioTrackSettings?: SourceAudioTrackSettings,
 		clipRegions?: ClipRegion[],
 		sourceAudioTrackSettingsByClip?: Record<string, SourceAudioTrackSettings>,
+		clickSoundOptions?: OfflineClickSoundOptions,
 	): Promise<Blob> {
 		const sortedTrims = trimRegions
 			? [...trimRegions].sort((a, b) => a.startMs - b.startMs)
@@ -350,6 +403,7 @@ export class AudioProcessor extends AudioTranscodeProcessor {
 			sourceAudioTrackSettings,
 			clipRegions,
 			sourceAudioTrackSettingsByClip,
+			clickSoundOptions,
 		);
 		return this.renderToWavBlobChunked(prepared);
 	}

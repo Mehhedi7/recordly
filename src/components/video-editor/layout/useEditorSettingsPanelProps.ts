@@ -194,6 +194,8 @@ export function useEditorSettingsPanelProps(input: Input): ComponentProps<typeof
 		onCursorZoomScalingChange: appearance.setCursorZoomScaling,
 		cursorIdleHide: appearance.cursorIdleHide,
 		onCursorIdleHideChange: appearance.setCursorIdleHide,
+		cursorClickSound: appearance.cursorClickSound,
+		onCursorClickSoundChange: appearance.setCursorClickSound,
 		borderRadius: appearance.borderRadius,
 		defaultBorderRadius: getDefaultBorderRadiusPercent(undefined, sessionCaptureSourceKind),
 		onBorderRadiusChange: appearance.setBorderRadius,

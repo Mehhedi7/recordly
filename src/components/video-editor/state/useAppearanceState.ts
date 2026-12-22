@@ -150,6 +150,7 @@ export function useAppearanceState(preferences: EditorPreferences) {
 	const [cursorSway, setCursorSway] = useState(preferences.cursorSway);
 	const [cursorZoomScaling, setCursorZoomScaling] = useState(preferences.cursorZoomScaling);
 	const [cursorIdleHide, setCursorIdleHide] = useState(preferences.cursorIdleHide);
+	const [cursorClickSound, setCursorClickSound] = useState(preferences.cursorClickSound);
 	const [borderRadius, setBorderRadius] = useState(preferences.borderRadius);
 	const [padding, setPadding] = useState(preferences.screenPadding);
 	const [cropRegion, setCropRegion] = useState<CropRegion>(DEFAULT_CROP_REGION);
@@ -243,6 +244,8 @@ export function useAppearanceState(preferences: EditorPreferences) {
 		setCursorZoomScaling,
 		cursorIdleHide,
 		setCursorIdleHide,
+		cursorClickSound,
+		setCursorClickSound,
 		borderRadius,
 		setBorderRadius,
 		padding,

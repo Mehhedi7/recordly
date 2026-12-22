@@ -49,6 +49,10 @@ export async function finishNativeVideoExport(
 					context.config.sourceAudioTrackSettings,
 					context.config.clipRegions,
 					context.config.sourceAudioTrackSettingsByClip,
+					{
+						cursorClickSound: context.config.cursorClickSound,
+						cursorTelemetry: context.config.cursorTelemetry,
+					},
 				),
 				"native edited audio rendering",
 				"audio",
@@ -163,6 +167,10 @@ export async function finalizeExportWithFfmpegAudio(
 					context.config.sourceAudioTrackSettings,
 					context.config.clipRegions,
 					context.config.sourceAudioTrackSettingsByClip,
+					{
+						cursorClickSound: context.config.cursorClickSound,
+						cursorTelemetry: context.config.cursorTelemetry,
+					},
 				),
 				"ffmpeg edited audio rendering",
 				"audio",

@@ -1,7 +1,9 @@
 import { SOURCE_AUDIO_NORMALIZE_GAIN } from "@/components/video-editor/audio/audioTypes";
+import type { CursorClickSoundSettings } from "@/lib/audio/clickSounds";
 import type {
 	AudioRegion,
 	ClipRegion,
+	CursorTelemetryPoint,
 	SourceAudioTrackSettings,
 	TrimRegion,
 } from "@/components/video-editor/types";
@@ -146,10 +148,20 @@ export interface PreparedOfflineRender {
 		trackId?: SourceTrackId;
 	}>;
 	regionEntries: Array<{ buffer: AudioBuffer; region: AudioRegion }>;
+	clickSound?: {
+		style: CursorClickSoundSettings["style"];
+		volume: number;
+		outputTimesSec: number[];
+	};
 	mutedSourceOutputRangesSec: Array<{ startSec: number; endSec: number }>;
 	slices: TimelineSlice[];
 	outputDurationMs: number;
 	numChannels: number;
+}
+
+export interface OfflineClickSoundOptions {
+	cursorClickSound?: CursorClickSoundSettings;
+	cursorTelemetry?: CursorTelemetryPoint[];
 }
 
 export async function isAacAudioEncodingSupported(

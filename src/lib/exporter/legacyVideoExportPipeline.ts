@@ -1,3 +1,4 @@
+import { hasActiveClickSound } from "@/lib/audio/clickSounds";
 import { AudioProcessor, isAacAudioEncodingSupported } from "./audioEncoder";
 import { requiresClipTimelineRendering } from "./clipTimeline";
 import { FrameRenderer } from "./frameRenderer";
@@ -163,7 +164,9 @@ export async function runLegacyVideoExport(
 
 		const hasAudioRegions = (context.config.audioRegions ?? []).length > 0;
 		const hasSourceAudioFallback = (context.config.sourceAudioFallbackPaths ?? []).length > 0;
-		const hasAudio = videoInfo.hasAudio || hasAudioRegions || hasSourceAudioFallback;
+		const clickSoundActive = hasActiveClickSound(context.config);
+		const hasAudio =
+			videoInfo.hasAudio || hasAudioRegions || hasSourceAudioFallback || clickSoundActive;
 
 		if (!useNativeEncoder) {
 			context.config.onStage?.("initialize-mp4-container");
@@ -306,7 +309,7 @@ export async function runLegacyVideoExport(
 
 		if (hasAudio && !shouldUseFfmpegAudioFallback && !context.cancelled) {
 			const demuxer = context.streamingDecoder.getDemuxer();
-			if (demuxer || hasAudioRegions || hasSourceAudioFallback) {
+			if (demuxer || hasAudioRegions || hasSourceAudioFallback || clickSoundActive) {
 				context.audioProcessor = new AudioProcessor(() =>
 					context.activeFinalizationProgressWatchdog?.refreshProgress(),
 				);
@@ -330,6 +333,10 @@ export async function runLegacyVideoExport(
 							context.config.sourceAudioTrackSettings,
 							context.config.clipRegions,
 							context.config.sourceAudioTrackSettingsByClip,
+							{
+								cursorClickSound: context.config.cursorClickSound,
+								cursorTelemetry: context.config.cursorTelemetry,
+							},
 						),
 						"audio processing",
 						"audio",

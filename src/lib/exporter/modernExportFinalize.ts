@@ -1,3 +1,4 @@
+import { hasActiveClickSound } from "@/lib/audio/clickSounds";
 import { AudioProcessor } from "./audioEncoder";
 import type { ModernExportAttempt, ModernExportFramePlan } from "./modernExportAttemptTypes";
 import { getNowMs, NATIVE_EXPORT_ENGINE_NAME } from "./modernExportConstants";
@@ -122,7 +123,8 @@ export async function finalizeExportAttempt(
 		if (
 			demuxer ||
 			(session.config.audioRegions ?? []).length > 0 ||
-			(session.config.sourceAudioFallbackPaths ?? []).length > 0
+			(session.config.sourceAudioFallbackPaths ?? []).length > 0 ||
+			hasActiveClickSound(session.config)
 		) {
 			session.browser.audioProcessor = new AudioProcessor(() =>
 				session.progress.activeFinalizationProgressWatchdog?.refreshProgress(),
@@ -147,6 +149,10 @@ export async function finalizeExportAttempt(
 						session.config.sourceAudioTrackSettings,
 						session.config.clipRegions,
 						session.config.sourceAudioTrackSettingsByClip,
+						{
+							cursorClickSound: session.config.cursorClickSound,
+							cursorTelemetry: session.config.cursorTelemetry,
+						},
 					),
 					"audio processing",
 					"audio",

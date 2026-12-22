@@ -1,3 +1,4 @@
+import { hasActiveClickSound } from "@/lib/audio/clickSounds";
 import { getEffectiveVideoStreamDurationSeconds } from "@/lib/mediaTiming";
 import {
 	hasClipSourceAudioOverrides,
@@ -22,6 +23,8 @@ type NativeAudioConfig = Pick<
 	| "sourceAudioFallbackStartDelayMsByPath"
 	| "sourceAudioTrackSettings"
 	| "sourceAudioTrackSettingsByClip"
+	| "cursorClickSound"
+	| "cursorTelemetry"
 >;
 
 export type NativeAudioPlan =
@@ -84,6 +87,7 @@ export function buildNativeAudioPlan(
 	const speedRegions = config.speedRegions ?? [];
 	const audioRegions = config.audioRegions ?? [];
 	const sourceAudioFallbackPaths = getNativeAudioFallbackPaths(config, videoInfo);
+	const clickSoundActive = hasActiveClickSound(config);
 	const hasTimedSourceAudioFallback = sourceAudioFallbackPaths.some(
 		(audioPath) => (config.sourceAudioFallbackStartDelayMsByPath?.[audioPath] ?? 0) > 0,
 	);
@@ -97,8 +101,21 @@ export function buildNativeAudioPlan(
 		: FILTERGRAPH_FALLBACK_AUDIO_SAMPLE_RATE;
 	const primaryAudioSourceCodec = usesEmbeddedPrimaryAudio ? videoInfo.audioCodec : undefined;
 
-	if (!videoInfo.hasAudio && sourceAudioFallbackPaths.length === 0 && audioRegions.length === 0) {
+	if (
+		!videoInfo.hasAudio &&
+		sourceAudioFallbackPaths.length === 0 &&
+		audioRegions.length === 0 &&
+		!clickSoundActive
+	) {
 		return { audioMode: "none" };
+	}
+
+	if (clickSoundActive) {
+		return {
+			audioMode: "edited-track",
+			strategy: "offline-render-fallback",
+			sourceAudioFallbackPaths,
+		};
 	}
 
 	if (

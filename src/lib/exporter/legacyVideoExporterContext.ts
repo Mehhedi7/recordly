@@ -18,6 +18,7 @@ import type {
 	ZoomRegion,
 	ZoomTransitionEasing,
 } from "@/components/video-editor/types";
+import type { CursorClickSoundSettings } from "@/lib/audio/clickSounds";
 import type { CursorIdleHideSettings } from "@/components/video-editor/videoPlayback/cursorIdleVisibility";
 import { AudioProcessor } from "./audioEncoder";
 import {
@@ -92,6 +93,7 @@ export interface VideoExporterConfig extends ExportConfig {
 	cursorSway?: number;
 	cursorZoomScaling?: number;
 	cursorIdleHide?: CursorIdleHideSettings;
+	cursorClickSound?: CursorClickSoundSettings;
 	zoomSmoothness?: number;
 	zoomClassicMode?: boolean;
 	audioRegions?: AudioRegion[];

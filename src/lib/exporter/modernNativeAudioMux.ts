@@ -46,6 +46,10 @@ export async function renderEditedAudioForNativeMux(
 					session.config.sourceAudioTrackSettings,
 					session.config.clipRegions,
 					session.config.sourceAudioTrackSettingsByClip,
+					{
+						cursorClickSound: session.config.cursorClickSound,
+						cursorTelemetry: session.config.cursorTelemetry,
+					},
 				),
 				description,
 				"audio",

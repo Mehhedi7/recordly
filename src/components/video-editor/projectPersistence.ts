@@ -37,6 +37,7 @@ import {
 	normalizeCursorClickEffectStyle,
 	type Padding,
 } from "./types";
+import { normalizeCursorClickSoundSettings } from "@/lib/audio/clickSounds";
 import { normalizeCursorIdleHideSettings } from "./videoPlayback/cursorIdleVisibility";
 
 export { fromFileUrl, resolveVideoUrl, toFileUrl } from "./projectMediaPaths";
@@ -201,6 +202,7 @@ export function normalizeProjectEditor(editor: Partial<ProjectEditorState>): Pro
 		zoomClassicMode:
 			typeof editor.zoomClassicMode === "boolean" ? editor.zoomClassicMode : false,
 		cursorIdleHide: normalizeCursorIdleHideSettings(editor.cursorIdleHide),
+		cursorClickSound: normalizeCursorClickSoundSettings(editor.cursorClickSound),
 		cursorMotionBlur: DEFAULT_CURSOR_MOTION_BLUR,
 		cursorClickBounce: normalizedMotionPreset.cursorClickBounce,
 		cursorClickBounceDuration: normalizedMotionPreset.cursorClickBounceDuration,

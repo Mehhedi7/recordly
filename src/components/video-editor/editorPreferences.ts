@@ -70,6 +70,7 @@ type PersistedEditorControls = Pick<
 	| "cursorSway"
 	| "cursorZoomScaling"
 	| "cursorIdleHide"
+	| "cursorClickSound"
 	| "borderRadius"
 	| "padding"
 	| "webcam"
@@ -169,6 +170,7 @@ export const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = {
 	cursorSway: DEFAULT_EDITOR_CONTROLS.cursorSway,
 	cursorZoomScaling: DEFAULT_EDITOR_CONTROLS.cursorZoomScaling,
 	cursorIdleHide: DEFAULT_EDITOR_CONTROLS.cursorIdleHide,
+	cursorClickSound: DEFAULT_EDITOR_CONTROLS.cursorClickSound,
 	borderRadius: DEFAULT_EDITOR_CONTROLS.borderRadius,
 	borderRadiusUnit: "percent",
 	screenPadding: { ...DEFAULT_PADDING },
@@ -393,6 +395,7 @@ function normalizeEditorControls(
 		cursorSway: sanitizedRaw.cursorSway ?? fallback.cursorSway,
 		cursorZoomScaling: sanitizedRaw.cursorZoomScaling ?? fallback.cursorZoomScaling,
 		cursorIdleHide: sanitizedRaw.cursorIdleHide ?? fallback.cursorIdleHide,
+		cursorClickSound: sanitizedRaw.cursorClickSound ?? fallback.cursorClickSound,
 		borderRadius: sanitizedRaw.borderRadius ?? fallback.borderRadius,
 		padding: sanitizedRaw.padding ?? fallback.padding,
 		webcam: sanitizedRaw.webcam ?? fallback.webcam,
@@ -440,6 +443,7 @@ function normalizeEditorControls(
 		cursorSway: normalized.cursorSway,
 		cursorZoomScaling: normalized.cursorZoomScaling,
 		cursorIdleHide: normalized.cursorIdleHide,
+		cursorClickSound: normalized.cursorClickSound,
 		borderRadius: normalized.borderRadius,
 		padding: normalized.padding,
 		webcam: {

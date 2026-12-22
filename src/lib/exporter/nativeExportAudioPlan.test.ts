@@ -71,4 +71,58 @@ describe.each([
 			plan({ ...base, sourceAudioFallbackPaths: ["file:///tmp/source.mp4"] }).audioMode,
 		).toBe("copy-source");
 	});
+	it("routes through offline rendering when click sounds are enabled (including with audio)", () => {
+		expect(
+			plan({
+				...base,
+				cursorClickSound: { enabled: true, style: "mouse-click", volume: 0.7 },
+				cursorTelemetry: [{ timeMs: 500, cx: 0.5, cy: 0.5, interactionType: "click" }],
+			}),
+		).toMatchObject({
+			audioMode: "edited-track",
+			strategy: "offline-render-fallback",
+		});
+		expect(
+			plan({
+				...base,
+				cursorClickSound: { enabled: false, style: "mouse-click", volume: 0.7 },
+				cursorTelemetry: [{ timeMs: 500, cx: 0.5, cy: 0.5, interactionType: "click" }],
+			}).audioMode,
+		).toBe("copy-source");
+	});
+});
+
+it("creates an audio track for silent recordings when click sounds are enabled", () => {
+	const silentInfo = { ...info, hasAudio: false, audioCodec: undefined };
+	const silentConfig: VideoExporterConfig = {
+		...base,
+		cursorClickSound: { enabled: true, style: "soft-tap", volume: 0.6 },
+		cursorTelemetry: [{ timeMs: 400, cx: 0.5, cy: 0.5, interactionType: "click" }],
+	};
+	expect(buildNativeAudioPlan(silentConfig, silentInfo)).toMatchObject({
+		audioMode: "edited-track",
+		strategy: "offline-render-fallback",
+	});
+	expect(
+		buildLegacyNativeAudioPlan(
+			{
+				config: silentConfig,
+				getNativeVideoSourcePath: () => "/tmp/source.mp4",
+				buildNativeTrimSegments: () => [{ startMs: 0, endMs: 2000 }],
+			} as LegacyVideoExporterContext,
+			silentInfo,
+		),
+	).toMatchObject({
+		audioMode: "edited-track",
+		strategy: "offline-render-fallback",
+	});
+	expect(
+		buildNativeAudioPlan(
+			{
+				...silentConfig,
+				cursorClickSound: { enabled: false, style: "soft-tap", volume: 0.6 },
+			},
+			silentInfo,
+		).audioMode,
+	).toBe("none");
 });

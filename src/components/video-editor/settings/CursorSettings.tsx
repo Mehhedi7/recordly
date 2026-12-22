@@ -18,6 +18,11 @@ import {
 	fromCursorSwaySliderValue,
 	toCursorSwaySliderValue,
 } from "@/components/video-editor/videoPlayback/cursorSway";
+import {
+	CLICK_SOUND_STYLES,
+	type CursorClickSoundStyle,
+	previewClickSound,
+} from "@/lib/audio/clickSounds";
 import { getCursorStyleSizeMultiplier } from "../videoPlayback/uploadedCursorAssets";
 import { cn } from "@/lib/utils";
 import {
@@ -78,6 +83,8 @@ export const cursorSettingsKeys = [
 	"cursorSway",
 	"cursorIdleHide",
 	"onCursorIdleHideChange",
+	"cursorClickSound",
+	"onCursorClickSoundChange",
 	"onCursorSwayChange",
 	"cursorZoomScaling",
 	"onCursorZoomScalingChange",
@@ -117,6 +124,8 @@ export function CursorSettings(props: Props) {
 		cursorSway,
 		cursorIdleHide,
 		onCursorIdleHideChange,
+		cursorClickSound,
+		onCursorClickSoundChange,
 		onCursorSwayChange,
 		cursorZoomScaling,
 		onCursorZoomScalingChange,
@@ -342,6 +351,74 @@ export function CursorSettings(props: Props) {
 						</>
 					)}
 				</CursorClickEffectCards>
+				<div className="flex flex-col gap-2.5 rounded-xl border border-foreground/10 p-3">
+					<label className="flex min-h-7 items-center justify-between gap-3 text-xs text-muted-foreground">
+						<span>{tSettings("effects.clickSound.title", "Click sound")}</span>
+						<Switch
+							aria-label={tSettings("effects.clickSound.title", "Click sound")}
+							checked={cursorClickSound.enabled}
+							onCheckedChange={(enabled) => {
+								const next = { ...cursorClickSound, enabled };
+								onCursorClickSoundChange?.(next);
+								if (enabled) previewClickSound(next.style, next.volume);
+							}}
+						/>
+					</label>
+					{cursorClickSound.enabled && (
+						<>
+							<div className="grid gap-1.5">
+								<span className="text-xs text-muted-foreground">
+									{tSettings("effects.clickSound.style", "Sound style")}
+								</span>
+								<ChoiceGroup
+									type="single"
+									value={cursorClickSound.style}
+									onValueChange={(value) => {
+										if (!value) return;
+										const style = value as CursorClickSoundStyle;
+										onCursorClickSoundChange?.({
+											...cursorClickSound,
+											style,
+										});
+										previewClickSound(style, cursorClickSound.volume);
+									}}
+									className="grid grid-cols-2 gap-1.5"
+									aria-label={tSettings(
+										"effects.clickSound.style",
+										"Sound style",
+									)}
+								>
+									{CLICK_SOUND_STYLES.map((option) => (
+										<ChoiceItem
+											key={option.value}
+											value={option.value}
+											className="h-auto min-w-0 justify-center px-2 py-1.5 text-center text-xs"
+										>
+											{tSettings(
+												`effects.clickSound.styles.${option.value}`,
+												option.label,
+											)}
+										</ChoiceItem>
+									))}
+								</ChoiceGroup>
+							</div>
+							<SliderControl
+								label={tSettings("effects.clickSound.volume", "Volume")}
+								value={cursorClickSound.volume}
+								min={0}
+								max={1}
+								step={0.01}
+								onChange={(volume) =>
+									onCursorClickSoundChange?.({
+										...cursorClickSound,
+										volume,
+									})
+								}
+								formatValue={(v) => `${Math.round(v * 100)}%`}
+							/>
+						</>
+					)}
+				</div>
 				{advanced ? (
 					<div className="grid gap-3">
 						{editedClickEffect.effect !== "water-ripple" && (

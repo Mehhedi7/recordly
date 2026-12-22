@@ -18,6 +18,7 @@ import type {
 	ZoomRegion,
 	ZoomTransitionEasing,
 } from "@/components/video-editor/types";
+import type { CursorClickSoundSettings } from "@/lib/audio/clickSounds";
 import type { CursorIdleHideSettings } from "@/components/video-editor/videoPlayback/cursorIdleVisibility";
 import type { SupportedMp4EncoderPath } from "./mp4Support";
 import type { ExportConfig, ExportProgress } from "./types";
@@ -74,6 +75,7 @@ export interface VideoExporterConfig extends ExportConfig {
 	cursorSway?: number;
 	cursorZoomScaling?: number;
 	cursorIdleHide?: CursorIdleHideSettings;
+	cursorClickSound?: CursorClickSoundSettings;
 	zoomSmoothness?: number;
 	zoomClassicMode?: boolean;
 	audioRegions?: AudioRegion[];

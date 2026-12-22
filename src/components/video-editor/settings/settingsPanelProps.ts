@@ -20,6 +20,7 @@ import type {
 } from "@/components/video-editor/types";
 import type { CaptionModelId } from "@/shared/captionModels";
 import { type AspectRatio } from "@/utils/aspectRatioUtils";
+import type { CursorClickSoundSettings } from "@/lib/audio/clickSounds";
 import type { CursorIdleHideSettings } from "../videoPlayback/cursorIdleVisibility";
 
 export interface SettingsPanelProps {
@@ -123,6 +124,8 @@ export interface SettingsPanelProps {
 	cursorSway?: number;
 	cursorIdleHide?: CursorIdleHideSettings;
 	onCursorIdleHideChange?: (settings: CursorIdleHideSettings) => void;
+	cursorClickSound?: CursorClickSoundSettings;
+	onCursorClickSoundChange?: (settings: CursorClickSoundSettings) => void;
 	onCursorSwayChange?: (amount: number) => void;
 	cursorZoomScaling?: number;
 	onCursorZoomScalingChange?: (amount: number) => void;

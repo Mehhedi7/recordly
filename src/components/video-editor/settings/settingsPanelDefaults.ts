@@ -17,6 +17,7 @@ import {
 	DEFAULT_ZOOM_IN_DURATION_MS,
 	DEFAULT_ZOOM_OUT_DURATION_MS,
 } from "@/components/video-editor/types";
+import { DEFAULT_CURSOR_CLICK_SOUND_SETTINGS } from "@/lib/audio/clickSounds";
 import { DEFAULT_CURSOR_IDLE_HIDE } from "../videoPlayback/cursorIdleVisibility";
 
 import type { SettingsPanelProps } from "./settingsPanelProps";
@@ -57,6 +58,7 @@ const defaults = {
 	cursorSway: () => DEFAULT_CURSOR_SWAY,
 	cursorZoomScaling: () => DEFAULT_CURSOR_ZOOM_SCALING,
 	cursorIdleHide: () => ({ ...DEFAULT_CURSOR_IDLE_HIDE }),
+	cursorClickSound: () => ({ ...DEFAULT_CURSOR_CLICK_SOUND_SETTINGS }),
 	borderRadius: () => getDefaultBorderRadiusPercent(),
 	defaultBorderRadius: () => getDefaultBorderRadiusPercent(),
 	webcamPreviewSrc: () => null,

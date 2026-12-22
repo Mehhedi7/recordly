@@ -1,3 +1,4 @@
+import { hasActiveClickSound } from "@/lib/audio/clickSounds";
 import { getEffectiveVideoStreamDurationSeconds } from "@/lib/mediaTiming";
 import { hasClipSourceAudioOverrides } from "./audioProcessorShared";
 import { requiresClipTimelineRendering } from "./clipTimeline";
@@ -76,8 +77,21 @@ export function buildNativeAudioPlan(
 		? videoInfo.audioSampleRate
 		: FILTERGRAPH_FALLBACK_AUDIO_SAMPLE_RATE;
 
-	if (!videoInfo.hasAudio && sourceAudioFallbackPaths.length === 0 && audioRegions.length === 0) {
+	const clickSoundActive = hasActiveClickSound(context.config);
+	if (
+		!videoInfo.hasAudio &&
+		sourceAudioFallbackPaths.length === 0 &&
+		audioRegions.length === 0 &&
+		!clickSoundActive
+	) {
 		return { audioMode: "none" };
+	}
+
+	if (clickSoundActive) {
+		return {
+			audioMode: "edited-track",
+			strategy: "offline-render-fallback",
+		};
 	}
 
 	if (

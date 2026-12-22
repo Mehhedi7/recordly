@@ -2,6 +2,7 @@ import type { ComponentProps, Dispatch, RefObject, SetStateAction } from "react"
 import type { PreviewMediaInfo } from "@/lib/preview-proxy/proxyMedia";
 import type { AspectRatio } from "@/utils/aspectRatioUtils";
 import type { useVideoEditorAudio } from "../audio/useVideoEditorAudio";
+import { useClickSoundPreview } from "../audio/useClickSoundPreview";
 import type { useAppearanceState } from "../state/useAppearanceState";
 import type { useTimelineState } from "../state/useTimelineState";
 import type { CursorTelemetryPoint, ZoomRegion } from "../types";
@@ -74,6 +75,15 @@ export function EditorVideoPreview({
 }: Props) {
 	// Home can open before any recording is loaded. Don’t initialize Pixi or
 	// preload cursor textures for a player that has nothing to preview.
+	useClickSoundPreview({
+		enabled: Boolean(videoPath) && !suspendRendering,
+		cursorTelemetry: effectiveCursorTelemetry,
+		clickSound: appearance.cursorClickSound,
+		currentTime,
+		isPlaying,
+		previewVolume,
+		playbackRef,
+	});
 	if (!videoPath) return null;
 	const playbackUrl = proxy?.videoUrl ?? videoPath;
 	const webcamProxyUrl = proxy?.webcamUrl;

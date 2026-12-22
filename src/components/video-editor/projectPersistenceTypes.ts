@@ -19,9 +19,11 @@ import {
 	type ZoomRegion,
 	type ZoomTransitionEasing,
 } from "./types";
+import type { CursorClickSoundSettings } from "@/lib/audio/clickSounds";
 import type { CursorIdleHideSettings } from "./videoPlayback/cursorIdleVisibility";
 export interface ProjectEditorState {
 	cursorIdleHide: CursorIdleHideSettings;
+	cursorClickSound: CursorClickSoundSettings;
 	wallpaper: string;
 	shadowIntensity: number;
 	backgroundBlur: number;

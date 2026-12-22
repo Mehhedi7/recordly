@@ -43,6 +43,7 @@ export const cursorSettingsKeys = [
 	"onCursorSwayChange",
 	"onCursorZoomScalingChange",
 	"onCursorIdleHideChange",
+	"onCursorClickSoundChange",
 ] as const;
 export function useCursorSettings(
 	props: Pick<ResolvedSettingsPanelProps, (typeof cursorSettingsKeys)[number]>,
@@ -70,6 +71,7 @@ export function useCursorSettings(
 		onCursorSwayChange,
 		onCursorZoomScalingChange,
 		onCursorIdleHideChange,
+		onCursorClickSoundChange,
 	} = props;
 	const lastCursorBounceStrength = useRef(
 		cursorClickBounce > 0 ? cursorClickBounce : DEFAULT_CURSOR_CLICK_BOUNCE,
@@ -141,6 +143,7 @@ export function useCursorSettings(
 		onCursorSwayChange?.(DEFAULT_EDITOR_PREFERENCES.cursorSway);
 		onCursorZoomScalingChange?.(DEFAULT_EDITOR_PREFERENCES.cursorZoomScaling);
 		onCursorIdleHideChange?.({ ...DEFAULT_EDITOR_PREFERENCES.cursorIdleHide });
+		onCursorClickSoundChange?.({ ...DEFAULT_EDITOR_PREFERENCES.cursorClickSound });
 	};
 
 	return {

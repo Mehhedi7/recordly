@@ -74,6 +74,7 @@ export function useVideoEditorPresets({
 			cursorSway: appearance.cursorSway,
 			cursorZoomScaling: appearance.cursorZoomScaling,
 			cursorIdleHide: appearance.cursorIdleHide,
+			cursorClickSound: appearance.cursorClickSound,
 			borderRadius: appearance.borderRadius,
 			borderRadiusUnit: "percent",
 			padding: { ...appearance.padding },
@@ -131,6 +132,7 @@ export function useVideoEditorPresets({
 			appearance.setCursorSway(snapshot.cursorSway);
 			appearance.setCursorZoomScaling(snapshot.cursorZoomScaling);
 			appearance.setCursorIdleHide(snapshot.cursorIdleHide);
+			appearance.setCursorClickSound(snapshot.cursorClickSound);
 			appearance.setBorderRadius(snapshot.borderRadius);
 			appearance.setPadding({ ...snapshot.padding });
 			appearance.setCropRegion({ ...snapshot.cropRegion });
