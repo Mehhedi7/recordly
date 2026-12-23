@@ -1,6 +1,7 @@
 import { hasActiveClickSound } from "@/lib/audio/clickSounds";
 import { getEffectiveVideoStreamDurationSeconds } from "@/lib/mediaTiming";
 import {
+	hasAudibleExportAudio,
 	hasClipSourceAudioOverrides,
 	hasNonDefaultSourceTrackSettings,
 } from "./audioProcessorShared";
@@ -102,10 +103,16 @@ export function buildNativeAudioPlan(
 	const primaryAudioSourceCodec = usesEmbeddedPrimaryAudio ? videoInfo.audioCodec : undefined;
 
 	if (
-		!videoInfo.hasAudio &&
-		sourceAudioFallbackPaths.length === 0 &&
-		audioRegions.length === 0 &&
-		!clickSoundActive
+		!hasAudibleExportAudio({
+			videoResource: config.videoUrl,
+			hasEmbeddedAudio: videoInfo.hasAudio,
+			sourceAudioFallbackPaths,
+			audioRegions,
+			sourceAudioTrackSettings: config.sourceAudioTrackSettings,
+			clipRegions: config.clipRegions,
+			sourceAudioTrackSettingsByClip: config.sourceAudioTrackSettingsByClip,
+			clickSoundActive,
+		})
 	) {
 		return { audioMode: "none" };
 	}

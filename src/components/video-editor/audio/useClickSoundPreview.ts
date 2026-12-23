@@ -1,8 +1,12 @@
 import { type RefObject, useCallback, useEffect, useMemo, useRef } from "react";
+import { toast } from "@/components/ui/toast";
 import {
 	type CursorClickSoundSettings,
-	createClickSoundBuffer,
+	createClickSoundVariation,
+	getCachedClickSoundBuffer,
 	getClickSoundEventsMs,
+	loadClickSoundBuffer,
+	preloadClickSoundBuffers,
 } from "@/lib/audio/clickSounds";
 import type { CursorTelemetryPoint } from "../types";
 import type { VideoPlaybackRef } from "../VideoPlayback";
@@ -114,31 +118,68 @@ export function useClickSoundPreview({
 	});
 	settingsRef.current = { enabled, clickSound, previewVolume, clickTimesMs };
 
-	const playOne = useCallback((gainValue: number, style: CursorClickSoundSettings["style"]) => {
-		if (gainValue <= 0 || typeof AudioContext === "undefined") return;
-		try {
-			if (!audioCtxRef.current || audioCtxRef.current.state === "closed") {
-				audioCtxRef.current = new AudioContext({ latencyHint: "interactive" });
-			}
-			const ctx = audioCtxRef.current;
-			const start = () => {
-				const source = ctx.createBufferSource();
-				source.buffer = createClickSoundBuffer(ctx, style);
-				const gain = ctx.createGain();
-				gain.gain.value = gainValue;
-				source.connect(gain);
-				gain.connect(ctx.destination);
-				source.start();
-			};
-			if (ctx.state === "suspended") {
-				void ctx.resume().then(start).catch(() => undefined);
-			} else {
-				start();
-			}
-		} catch {
-			// Ignore autoplay or audio output errors during preview.
-		}
+	const lastReportedErrorRef = useRef<string | null>(null);
+	const reportError = useCallback((error: unknown) => {
+		const message =
+			error instanceof Error && error.message
+				? error.message
+				: "Click sound could not be loaded.";
+		if (lastReportedErrorRef.current === message) return;
+		lastReportedErrorRef.current = message;
+		toast.error("Click sound unavailable", { description: message });
 	}, []);
+
+	const playOne = useCallback(
+		(
+			gainValue: number,
+			style: CursorClickSoundSettings["style"],
+			naturalVariation: boolean,
+		) => {
+			if (gainValue <= 0 || typeof AudioContext === "undefined") return;
+			let ctx: AudioContext;
+			try {
+				if (!audioCtxRef.current || audioCtxRef.current.state === "closed") {
+					audioCtxRef.current = new AudioContext({ latencyHint: "interactive" });
+				}
+				ctx = audioCtxRef.current;
+			} catch {
+				return;
+			}
+			const playBuffer = (buffer: AudioBuffer) => {
+				try {
+					if (ctx.state === "closed") return;
+					const variation = createClickSoundVariation({ naturalVariation });
+					const source = ctx.createBufferSource();
+					source.buffer = buffer;
+					source.playbackRate.value = variation.playbackRate;
+					const gain = ctx.createGain();
+					gain.gain.value = gainValue * variation.gain;
+					source.connect(gain);
+					gain.connect(ctx.destination);
+					source.start();
+				} catch (error) {
+					reportError(error);
+				}
+			};
+			const start = (buffer: AudioBuffer) => {
+				if (ctx.state === "suspended") {
+					void ctx
+						.resume()
+						.then(() => playBuffer(buffer))
+						.catch(reportError);
+				} else {
+					playBuffer(buffer);
+				}
+			};
+			const cached = getCachedClickSoundBuffer(style);
+			if (cached) {
+				start(cached);
+				return;
+			}
+			void loadClickSoundBuffer(style).then(start).catch(reportError);
+		},
+		[reportError],
+	);
 
 	const processTime = useCallback(
 		(nextTimeMs: number, playing: boolean) => {
@@ -166,11 +207,26 @@ export function useClickSoundPreview({
 			lastScrubClickMsRef.current = nextLastScrubClickMs;
 
 			for (let i = 0; i < toPlayMs.length; i += 1) {
-				playOne(effectiveGain, current.clickSound.style);
+				playOne(
+					effectiveGain,
+					current.clickSound.style,
+					current.clickSound.naturalVariation,
+				);
 			}
 		},
 		[playOne],
 	);
+
+	// Decode the bundled sounds ahead of playback so the first click has no load delay.
+	useEffect(() => {
+		if (!enabled) return;
+		void preloadClickSoundBuffers().catch(() => undefined);
+	}, [enabled]);
+
+	useEffect(() => {
+		if (!enabled || !clickSound.enabled) return;
+		void loadClickSoundBuffer(clickSound.style).catch(reportError);
+	}, [enabled, clickSound.enabled, clickSound.style, reportError]);
 
 	// Reset tracking when switching videos or toggling click sound on/off so no stale click fires.
 	const prevEnabledKeyRef = useRef(`${enabled}:${clickSound.enabled}`);

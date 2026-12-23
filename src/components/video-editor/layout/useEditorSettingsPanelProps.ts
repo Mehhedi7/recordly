@@ -1,5 +1,13 @@
-import { type ComponentProps, type Dispatch, type SetStateAction, useCallback } from "react";
+import {
+	type ComponentProps,
+	type Dispatch,
+	type SetStateAction,
+	useCallback,
+	useRef,
+} from "react";
+import { getSourceTrackIdFromPath } from "@/lib/exporter/audioRoutingEngine";
 import type { AspectRatio } from "@/utils/aspectRatioUtils";
+import type { SourceAudioTrackMeta } from "../audio/audioTypes";
 import { useClipAudioReset } from "../audio/useClipAudioReset";
 import type { useAutoCaptionController } from "../captions/useAutoCaptionController";
 import type { useAnnotationRegionCommands } from "../hooks/useAnnotationRegionCommands";
@@ -30,6 +38,8 @@ type Input = {
 	autoCaptionController: ReturnType<typeof useAutoCaptionController>;
 	effectiveShowCursor: boolean;
 	handleShowCursorChange: (show: boolean) => void;
+	sourceAudioTrackMeta?: SourceAudioTrackMeta;
+	sourceAudioFallbackPaths?: string[];
 	currentTime: number;
 	isPlaying: boolean;
 	aspectRatio: AspectRatio;
@@ -59,6 +69,8 @@ export function useEditorSettingsPanelProps(input: Input): ComponentProps<typeof
 		autoCaptionController,
 		effectiveShowCursor,
 		handleShowCursorChange,
+		sourceAudioTrackMeta = [],
+		sourceAudioFallbackPaths = [],
 		currentTime,
 		isPlaying,
 		aspectRatio,
@@ -85,6 +97,67 @@ export function useEditorSettingsPanelProps(input: Input): ComponentProps<typeof
 	);
 
 	const { hasClipAudioOverrides, onResetClipAudio } = useClipAudioReset(timeline);
+	const hasMicAudio =
+		sourceAudioTrackMeta.some((track) => track.id === "mic") ||
+		sourceAudioFallbackPaths.some((audioPath) => getSourceTrackIdFromPath(audioPath) === "mic");
+	const effectiveMicSettings =
+		(timeline.selectedClipId
+			? timeline.sourceAudioTrackSettingsByClip[timeline.selectedClipId]?.mic
+			: undefined) ?? timeline.defaultSourceAudioTrackSettings.mic;
+	const micVolume = Number.isFinite(effectiveMicSettings?.volume)
+		? Math.max(0, Math.min(1, effectiveMicSettings?.volume ?? 1))
+		: 1;
+	const micMuted = micVolume <= 0;
+	const lastMicVolumeRef = useRef(1);
+	if (micVolume > 0) {
+		lastMicVolumeRef.current = micVolume;
+	}
+	const handleMicVolumeChange = useCallback(
+		(volume: number) => {
+			const nextVolume = Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : 1;
+			if (nextVolume > 0) {
+				lastMicVolumeRef.current = nextVolume;
+			}
+			timeline.setDefaultSourceAudioTrackSettings((prev) => {
+				const prevMic = prev.mic;
+				const prevNormalize = prevMic?.normalize ?? false;
+				if (prevMic?.volume === nextVolume && prevMic?.normalize === prevNormalize) {
+					return prev;
+				}
+				return {
+					...prev,
+					mic: { volume: nextVolume, normalize: prevNormalize },
+				};
+			});
+			timeline.setSourceAudioTrackSettingsByClip((prev) => {
+				let changed = false;
+				const next: typeof prev = {};
+				for (const [clipId, settings] of Object.entries(prev)) {
+					if (!settings || !("mic" in settings)) {
+						next[clipId] = settings;
+						continue;
+					}
+					changed = true;
+					const { mic: _removed, ...rest } = settings;
+					if (Object.keys(rest).length > 0) {
+						next[clipId] = rest;
+					}
+				}
+				return changed ? next : prev;
+			});
+		},
+		[timeline.setDefaultSourceAudioTrackSettings, timeline.setSourceAudioTrackSettingsByClip],
+	);
+	const handleMicMutedChange = useCallback(
+		(muted: boolean) => {
+			if (muted) {
+				handleMicVolumeChange(0);
+			} else {
+				handleMicVolumeChange(lastMicVolumeRef.current > 0 ? lastMicVolumeRef.current : 1);
+			}
+		},
+		[handleMicVolumeChange],
+	);
 	const openNativeCaptureUnavailable = useCallback(
 		() => setNativeCaptureUnavailableModalOpen(true),
 		[setNativeCaptureUnavailableModalOpen],
@@ -112,6 +185,11 @@ export function useEditorSettingsPanelProps(input: Input): ComponentProps<typeof
 		selectedClipId: timeline.selectedClipId,
 		selectedClipSpeed: selectedClip?.speed ?? (timeline.selectedClipId ? 1 : null),
 		selectedClipMuted: selectedClip?.muted ?? (timeline.selectedClipId ? false : null),
+		hasMicAudio,
+		micMuted,
+		micVolume,
+		onMicMutedChange: handleMicMutedChange,
+		onMicVolumeChange: handleMicVolumeChange,
 		onClipSpeedChange: clipCommands.handleClipSpeedChange,
 		onClipMutedChange: clipCommands.handleClipMutedChange,
 		onClipDelete: clipCommands.handleClipDelete,

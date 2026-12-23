@@ -16,6 +16,7 @@ const MIME_TYPES: Record<string, string> = {
 	".mjs": "text/javascript; charset=utf-8",
 	".m4a": "audio/mp4",
 	".mp4": "video/mp4",
+	".wav": "audio/wav",
 	".webm": "video/webm",
 	".png": "image/png",
 	".svg": "image/svg+xml",

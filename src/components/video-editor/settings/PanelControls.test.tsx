@@ -168,6 +168,49 @@ it("clamps the preview speed while keeping unsupported saved speed visible and a
 	expect(onResetClipAudio).toHaveBeenCalledOnce();
 });
 
+it("shows microphone mute and volume controls only when mic audio is present", () => {
+	const onMicMutedChange = vi.fn();
+	const onMicVolumeChange = vi.fn();
+	const props = panel({
+		selectedClipSpeed: 1,
+		hasMicAudio: true,
+		micMuted: true,
+		micVolume: 0,
+		onMicMutedChange,
+		onMicVolumeChange,
+	});
+	const tree = ClipSettings({
+		...pickSettingsProps(props, clipSettingsKeys),
+		clipSpeedRange: { min: 0.5, max: 4 },
+	});
+	const muteMic = control(
+		tree,
+		Switch,
+		(p) => p["aria-label"] === "Mute microphone",
+	);
+	expect(muteMic.checked).toBe(true);
+	muteMic.onCheckedChange?.(false);
+	expect(onMicMutedChange).toHaveBeenCalledWith(false);
+
+	const volume = control(tree, SliderControl, (p) => p.label === "Microphone volume");
+	expect(volume.value).toBe(0);
+	volume.onChange(0.6);
+	expect(onMicVolumeChange).toHaveBeenCalledWith(0.6);
+
+	const hidden = ClipSettings({
+		...pickSettingsProps(
+			panel({ selectedClipSpeed: 1, hasMicAudio: false }),
+			clipSettingsKeys,
+		),
+		clipSpeedRange: { min: 0.5, max: 4 },
+	});
+	expect(
+		elements(hidden).some(
+			(node) => node.type === Switch && node.props["aria-label"] === "Mute microphone",
+		),
+	).toBe(false);
+});
+
 it("resets volume and normalization together", () => {
 	const onAudioVolumeChange = vi.fn(),
 		onAudioNormalizeChange = vi.fn();

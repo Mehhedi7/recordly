@@ -135,7 +135,7 @@ function LaunchWindowContent() {
 	const showWebcamControls =
 		webcamEnabled && !recording && (cameraAllowed || Boolean(webcamRecordingError));
 	const { devices, selectedDeviceId, setSelectedDeviceId } = useMicrophoneDevices(
-		microphoneEnabled || openId === "mic",
+		microphoneEnabled,
 		microphoneDeviceId,
 	);
 	useEffect(() => {
@@ -460,6 +460,7 @@ function LaunchWindowContent() {
 				systemAudioEnabled={systemAudioEnabled}
 				onToggleSystemAudio={() => setSystemAudioEnabled(!systemAudioEnabled)}
 				microphoneEnabled={microphoneEnabled}
+				onEnableMicrophone={() => setMicrophoneEnabled(true)}
 				onDisableMicrophone={() => setMicrophoneEnabled(false)}
 				devices={devices}
 				microphoneDeviceId={microphoneDeviceId}

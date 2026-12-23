@@ -75,7 +75,12 @@ describe.each([
 		expect(
 			plan({
 				...base,
-				cursorClickSound: { enabled: true, style: "mouse-click", volume: 0.7 },
+				cursorClickSound: {
+					enabled: true,
+					style: "mouse-click",
+					volume: 0.7,
+					naturalVariation: true,
+				},
 				cursorTelemetry: [{ timeMs: 500, cx: 0.5, cy: 0.5, interactionType: "click" }],
 			}),
 		).toMatchObject({
@@ -85,10 +90,74 @@ describe.each([
 		expect(
 			plan({
 				...base,
-				cursorClickSound: { enabled: false, style: "mouse-click", volume: 0.7 },
+				cursorClickSound: {
+					enabled: false,
+					style: "mouse-click",
+					volume: 0.7,
+					naturalVariation: true,
+				},
 				cursorTelemetry: [{ timeMs: 500, cx: 0.5, cy: 0.5, interactionType: "click" }],
 			}).audioMode,
 		).toBe("copy-source");
+	});
+
+	it("keeps system audio and click sounds when only the microphone is muted", () => {
+		const mutedMic = {
+			...base,
+			sourceAudioFallbackPaths: ["/tmp/source.mic.webm"],
+			sourceAudioTrackSettings: { mic: { volume: 0, normalize: false } },
+		};
+		expect(plan(mutedMic)).toMatchObject({
+			audioMode: "edited-track",
+			strategy: "offline-render-fallback",
+		});
+		expect(
+			plan({
+				...mutedMic,
+				cursorClickSound: {
+					enabled: true,
+					style: "mouse-click",
+					volume: 0.7,
+					naturalVariation: true,
+				},
+				cursorTelemetry: [{ timeMs: 500, cx: 0.5, cy: 0.5, interactionType: "click" }],
+			}),
+		).toMatchObject({
+			audioMode: "edited-track",
+			strategy: "offline-render-fallback",
+		});
+		expect(
+			plan({
+				...base,
+				sourceAudioFallbackPaths: ["/tmp/source.system.wav", "/tmp/source.mic.wav"],
+				sourceAudioTrackSettings: {
+					mic: { volume: 0, normalize: false },
+					system: { volume: 0.5, normalize: false },
+				},
+			}),
+		).toMatchObject({
+			audioMode: "edited-track",
+			strategy: "offline-render-fallback",
+		});
+	});
+
+	it("returns no audio when all source tracks are muted and nothing else remains", () => {
+		expect(
+			plan({
+				...base,
+				sourceAudioFallbackPaths: ["/tmp/source.system.wav", "/tmp/source.mic.wav"],
+				sourceAudioTrackSettings: {
+					mic: { volume: 0, normalize: false },
+					system: { volume: 0, normalize: false },
+				},
+			}).audioMode,
+		).toBe("none");
+		expect(
+			plan({
+				...base,
+				clipRegions: [{ id: "clip", startMs: 0, endMs: 2000, speed: 1, muted: true }],
+			}).audioMode,
+		).toBe("none");
 	});
 });
 
@@ -96,7 +165,12 @@ it("creates an audio track for silent recordings when click sounds are enabled",
 	const silentInfo = { ...info, hasAudio: false, audioCodec: undefined };
 	const silentConfig: VideoExporterConfig = {
 		...base,
-		cursorClickSound: { enabled: true, style: "soft-tap", volume: 0.6 },
+		cursorClickSound: {
+			enabled: true,
+			style: "soft-click",
+			volume: 0.6,
+			naturalVariation: true,
+		},
 		cursorTelemetry: [{ timeMs: 400, cx: 0.5, cy: 0.5, interactionType: "click" }],
 	};
 	expect(buildNativeAudioPlan(silentConfig, silentInfo)).toMatchObject({
@@ -120,9 +194,62 @@ it("creates an audio track for silent recordings when click sounds are enabled",
 		buildNativeAudioPlan(
 			{
 				...silentConfig,
-				cursorClickSound: { enabled: false, style: "soft-tap", volume: 0.6 },
+				cursorClickSound: {
+					enabled: false,
+					style: "soft-click",
+					volume: 0.6,
+					naturalVariation: true,
+				},
 			},
 			silentInfo,
 		).audioMode,
 	).toBe("none");
+});
+
+it("returns no audio when the only microphone track is muted, without failing", () => {
+	const silentInfo = { ...info, hasAudio: false, audioCodec: undefined };
+	const mutedMicOnly: VideoExporterConfig = {
+		...base,
+		sourceAudioFallbackPaths: ["/tmp/source.mic.webm"],
+		sourceAudioTrackSettings: { mic: { volume: 0, normalize: false } },
+	};
+	expect(buildNativeAudioPlan(mutedMicOnly, silentInfo)).toEqual({ audioMode: "none" });
+	expect(
+		buildLegacyNativeAudioPlan(
+			{
+				config: mutedMicOnly,
+				getNativeVideoSourcePath: () => "/tmp/source.mp4",
+				buildNativeTrimSegments: () => [{ startMs: 0, endMs: 2000 }],
+			} as LegacyVideoExporterContext,
+			silentInfo,
+		),
+	).toEqual({ audioMode: "none" });
+
+	const withClickSound: VideoExporterConfig = {
+		...mutedMicOnly,
+		cursorClickSound: {
+			enabled: true,
+			style: "mouse-click",
+			volume: 0.7,
+			naturalVariation: true,
+		},
+		cursorTelemetry: [{ timeMs: 400, cx: 0.5, cy: 0.5, interactionType: "click" }],
+	};
+	expect(buildNativeAudioPlan(withClickSound, silentInfo)).toMatchObject({
+		audioMode: "edited-track",
+		strategy: "offline-render-fallback",
+	});
+	expect(
+		buildLegacyNativeAudioPlan(
+			{
+				config: withClickSound,
+				getNativeVideoSourcePath: () => "/tmp/source.mp4",
+				buildNativeTrimSegments: () => [{ startMs: 0, endMs: 2000 }],
+			} as LegacyVideoExporterContext,
+			silentInfo,
+		),
+	).toMatchObject({
+		audioMode: "edited-track",
+		strategy: "offline-render-fallback",
+	});
 });

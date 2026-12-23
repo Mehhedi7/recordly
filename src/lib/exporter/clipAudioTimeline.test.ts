@@ -52,6 +52,53 @@ describe("clip audio timeline", () => {
 		).rejects.toThrow(/microphone/i);
 	});
 
+	it("does not fail when the only microphone track is muted and no audio remains", async () => {
+		const processor = new TestAudioProcessor();
+		processor.decodeAudioFromUrl.mockResolvedValue(null);
+		const prepared = await processor.prepare(
+			"file:///tmp/source.mp4",
+			[],
+			[],
+			[],
+			["/tmp/source.mic.wav"],
+			undefined,
+			{ mic: { volume: 0, normalize: false } },
+		);
+		expect(processor.decodeAudioFromUrl).not.toHaveBeenCalledWith("/tmp/source.mic.wav");
+		expect(prepared.mainBufferEntry).toBeNull();
+		expect(prepared.companionEntries).toEqual([]);
+		expect(prepared.slices.length).toBeGreaterThan(0);
+	});
+
+	it("skips a muted microphone while keeping the unmuted system track", async () => {
+		const processor = new TestAudioProcessor();
+		const systemBuffer = { duration: 12, numberOfChannels: 2 } as AudioBuffer;
+		processor.decodeAudioFromUrl.mockImplementation(async (url: string) =>
+			url === "/tmp/source.system.wav" ? systemBuffer : null,
+		);
+		const prepared = await processor.prepare(
+			"file:///tmp/source.mp4",
+			[],
+			[],
+			[],
+			["/tmp/source.system.wav", "/tmp/source.mic.wav"],
+			undefined,
+			{
+				mic: { volume: 0, normalize: false },
+				system: { volume: 0.5, normalize: false },
+			},
+		);
+		expect(processor.decodeAudioFromUrl).toHaveBeenCalledWith("/tmp/source.system.wav");
+		expect(processor.decodeAudioFromUrl).not.toHaveBeenCalledWith("/tmp/source.mic.wav");
+		expect(prepared.mainBufferEntry).toBeNull();
+		expect(prepared.companionEntries).toHaveLength(1);
+		expect(prepared.companionEntries[0]).toMatchObject({
+			buffer: systemBuffer,
+			trackId: "system",
+			gain: 0.5,
+		});
+	});
+
 	it.each<{
 		mic: boolean;
 		defaults: SourceAudioTrackSettings;

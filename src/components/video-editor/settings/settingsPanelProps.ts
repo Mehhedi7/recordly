@@ -44,6 +44,11 @@ export interface SettingsPanelProps {
 	selectedClipId?: string | null;
 	selectedClipSpeed?: number | null;
 	selectedClipMuted?: boolean | null;
+	hasMicAudio?: boolean;
+	micMuted?: boolean;
+	micVolume?: number;
+	onMicMutedChange?: (muted: boolean) => void;
+	onMicVolumeChange?: (volume: number) => void;
 	hasClipAudioOverrides?: boolean;
 	onResetClipAudio?: () => void;
 	onClipSpeedChange?: (speed: number) => void;

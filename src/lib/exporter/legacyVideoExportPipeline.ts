@@ -165,8 +165,7 @@ export async function runLegacyVideoExport(
 		const hasAudioRegions = (context.config.audioRegions ?? []).length > 0;
 		const hasSourceAudioFallback = (context.config.sourceAudioFallbackPaths ?? []).length > 0;
 		const clickSoundActive = hasActiveClickSound(context.config);
-		const hasAudio =
-			videoInfo.hasAudio || hasAudioRegions || hasSourceAudioFallback || clickSoundActive;
+		const hasAudio = audioPlan.audioMode !== "none";
 
 		if (!useNativeEncoder) {
 			context.config.onStage?.("initialize-mp4-container");

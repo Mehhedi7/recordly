@@ -3,6 +3,7 @@ import { ChoiceGroup, ChoiceItem } from "@/components/ui/choice-group";
 import { ColorControl, ColorPalette } from "@/components/ui/color-picker";
 import { Cursor } from "@/components/ui/icons";
 import { Switch } from "@/components/ui/switch";
+import { toast } from "@/components/ui/toast";
 import { SliderControl } from "@/components/video-editor/SliderControl";
 import {
 	CursorClickEffectCards,
@@ -219,6 +220,20 @@ export function CursorSettings(props: Props) {
 	const selectCursorStyle = (value: string) => {
 		if (value) onCursorStyleChange?.(value as CursorStyle);
 	};
+	const playClickSoundPreview = (
+		style: CursorClickSoundStyle,
+		volume: number,
+		naturalVariation: boolean,
+	) => {
+		void previewClickSound(style, volume, naturalVariation).catch((error) => {
+			toast.error("Click sound unavailable", {
+				description:
+					error instanceof Error && error.message
+						? error.message
+						: "Click sound could not be loaded.",
+			});
+		});
+	};
 	return (
 		<section className="flex flex-col gap-4">
 			{advanced && (
@@ -360,7 +375,13 @@ export function CursorSettings(props: Props) {
 							onCheckedChange={(enabled) => {
 								const next = { ...cursorClickSound, enabled };
 								onCursorClickSoundChange?.(next);
-								if (enabled) previewClickSound(next.style, next.volume);
+								if (enabled) {
+									playClickSoundPreview(
+										next.style,
+										next.volume,
+										next.naturalVariation,
+									);
+								}
 							}}
 						/>
 					</label>
@@ -380,7 +401,11 @@ export function CursorSettings(props: Props) {
 											...cursorClickSound,
 											style,
 										});
-										previewClickSound(style, cursorClickSound.volume);
+										playClickSoundPreview(
+											style,
+											cursorClickSound.volume,
+											cursorClickSound.naturalVariation,
+										);
 									}}
 									className="grid grid-cols-2 gap-1.5"
 									aria-label={tSettings(
@@ -416,6 +441,27 @@ export function CursorSettings(props: Props) {
 								}
 								formatValue={(v) => `${Math.round(v * 100)}%`}
 							/>
+							<label className="flex min-h-7 items-center justify-between gap-3 text-xs text-muted-foreground">
+								<span>
+									{tSettings(
+										"effects.clickSound.naturalVariation",
+										"Natural variation",
+									)}
+								</span>
+								<Switch
+									aria-label={tSettings(
+										"effects.clickSound.naturalVariation",
+										"Natural variation",
+									)}
+									checked={cursorClickSound.naturalVariation}
+									onCheckedChange={(naturalVariation) =>
+										onCursorClickSoundChange?.({
+											...cursorClickSound,
+											naturalVariation,
+										})
+									}
+								/>
+							</label>
 						</>
 					)}
 				</div>

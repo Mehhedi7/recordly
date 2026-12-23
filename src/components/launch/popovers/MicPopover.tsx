@@ -1,5 +1,6 @@
 import type { ReactElement } from "react";
-import { MicrophoneSlashIcon, SpeakerHighIcon, SpeakerXIcon } from "@/components/ui/icons";
+import { SpeakerHighIcon, SpeakerXIcon } from "@/components/ui/icons";
+import { Switch } from "@/components/ui/switch";
 import { useScopedT } from "@/contexts/I18nContext";
 import styles from "../LaunchWindow.module.css";
 import { useLaunchPopoverCoordinator } from "./LaunchPopoverCoordinator";
@@ -14,6 +15,7 @@ export function MicPopover({
 	systemAudioEnabled,
 	onToggleSystemAudio,
 	microphoneEnabled,
+	onEnableMicrophone,
 	onDisableMicrophone,
 	devices,
 	microphoneDeviceId,
@@ -25,6 +27,7 @@ export function MicPopover({
 	systemAudioEnabled: boolean;
 	onToggleSystemAudio: () => void;
 	microphoneEnabled: boolean;
+	onEnableMicrophone?: () => void;
 	onDisableMicrophone: () => void;
 	devices: DeviceOption[];
 	microphoneDeviceId?: string;
@@ -81,35 +84,39 @@ export function MicPopover({
 				{t("recording.systemAudio")}
 			</DropdownItem>
 			<div className={styles.ddLabel}>{t("recording.microphone")}</div>
-			{microphoneEnabled && (
-				<DropdownItem
-					icon={<MicrophoneSlashIcon size={16} />}
-					onClick={() => {
-						onDisableMicrophone();
-						requestClose(POPOVER_ID);
+			<label className="flex items-center justify-between px-3 py-2 text-xs text-[var(--launch-text)] cursor-pointer">
+				<span>{t("recording.microphone")}</span>
+				<Switch
+					checked={microphoneEnabled}
+					onCheckedChange={(checked) => {
+						if (checked) {
+							onEnableMicrophone?.();
+						} else {
+							onDisableMicrophone();
+						}
 					}}
-				>
-					{t("recording.turnOffMicrophone")}
-				</DropdownItem>
-			)}
+					aria-label={t("recording.microphone")}
+				/>
+			</label>
 			{!microphoneEnabled && (
-				<div className="px-3 py-2 text-xs text-[var(--launch-text-muted)]">
-					{t("recording.selectMicToEnable")}
+				<div className="px-3 pb-2 text-xs text-[var(--launch-text-muted)]">
+					{t("recording.micOffHint", "Microphone is off and will not be recorded.")}
 				</div>
 			)}
-			{devices.map((device) => (
-				<MicDeviceRow
-					key={device.deviceId}
-					device={device}
-					selected={
-						microphoneEnabled &&
-						(microphoneDeviceId === device.deviceId ||
-							selectedDeviceId === device.deviceId)
-					}
-					onSelect={() => onSelectDevice(device.deviceId)}
-				/>
-			))}
-			{devices.length === 0 && (
+			{microphoneEnabled &&
+				devices.map((device) => (
+					<MicDeviceRow
+						key={device.deviceId}
+						device={device}
+						meterEnabled={microphoneEnabled}
+						selected={
+							microphoneDeviceId === device.deviceId ||
+							selectedDeviceId === device.deviceId
+						}
+						onSelect={() => onSelectDevice(device.deviceId)}
+					/>
+				))}
+			{microphoneEnabled && devices.length === 0 && (
 				<div className="text-center text-xs text-[var(--launch-text-muted)] py-4">
 					{t("recording.noMicrophonesFound")}
 				</div>

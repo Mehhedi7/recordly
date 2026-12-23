@@ -64,14 +64,16 @@ export function DropdownItem({
 export function MicDeviceRow({
 	device,
 	selected,
+	meterEnabled = true,
 	onSelect,
 }: {
 	device: DeviceOption;
 	selected: boolean;
+	meterEnabled?: boolean;
 	onSelect: () => void;
 }) {
 	const { level } = useAudioLevelMeter({
-		enabled: true,
+		enabled: meterEnabled,
 		deviceId: device.deviceId,
 	});
 

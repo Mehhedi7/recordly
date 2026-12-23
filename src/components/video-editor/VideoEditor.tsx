@@ -397,6 +397,8 @@ function VideoEditorContent({ preparedProject, shareAfterOpen, importedMediaPath
 		autoCaptionController,
 		effectiveShowCursor,
 		handleShowCursorChange,
+		sourceAudioTrackMeta: audio.sourceAudioTrackMeta,
+		sourceAudioFallbackPaths: audio.sourceAudioFallbackPaths,
 		currentTime,
 		isPlaying,
 		aspectRatio,

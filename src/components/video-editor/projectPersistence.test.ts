@@ -43,6 +43,23 @@ it("keeps plain saves compatible and protects multilingual projects from older r
 	).toBe("Salut");
 });
 
+it("saves and reloads microphone mute and volume settings in the project", () => {
+	const clipRegions = [{ id: "clip", startMs: 0, endMs: 1000, speed: 1 }];
+	const defaults = { mic: { volume: 0, normalize: false } };
+	const byClip = { clip: { mic: { volume: 0.35, normalize: false } } };
+	const saved = createProjectData("clip.mp4", {
+		clipRegions,
+		defaultSourceAudioTrackSettings: defaults,
+		sourceAudioTrackSettingsByClip: byClip,
+	});
+	const reopened = normalizeSavedProjectEditor(
+		JSON.parse(JSON.stringify(saved.editor)),
+		saved.version,
+	);
+	expect(reopened.defaultSourceAudioTrackSettings).toEqual(defaults);
+	expect(reopened.sourceAudioTrackSettingsByClip).toEqual(byClip);
+});
+
 it("protects the exact source endpoint even when only undo history references it", () => {
 	const clip = { id: "a", startMs: 0, endMs: 501, speed: 2 };
 	const plain = { clipRegions: [clip] };

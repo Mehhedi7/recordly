@@ -7,6 +7,7 @@ import type {
 	SourceAudioTrackSettings,
 	TrimRegion,
 } from "@/components/video-editor/types";
+import { resolveSourceAudioFallbackPaths } from "./sourceAudioFallback";
 
 export type SourceTrackId = "mic" | "system" | "mixed";
 
@@ -120,6 +121,86 @@ export function hasNonDefaultSourceTrackSettings(
 	);
 }
 
+export function resolveExportAudioTrackIds(
+	videoResource: string | null | undefined,
+	hasEmbeddedAudio: boolean,
+	sourceAudioFallbackPaths?: string[],
+): SourceTrackId[] {
+	const { externalAudioPaths } = resolveSourceAudioFallbackPaths(
+		videoResource,
+		sourceAudioFallbackPaths,
+	);
+	const pathsByTrack: Partial<Record<SourceTrackId, string>> = {};
+	for (const audioPath of externalAudioPaths) {
+		const trackId = getSourceTrackIdFromPath(audioPath);
+		if (!pathsByTrack[trackId]) {
+			pathsByTrack[trackId] = audioPath;
+		}
+	}
+	const hasDedicatedTracks = Boolean(pathsByTrack.system || pathsByTrack.mic);
+	const includeEmbeddedInExport = !pathsByTrack.system && !pathsByTrack.mixed;
+	const trackIds = new Set<SourceTrackId>();
+	if (pathsByTrack.system) trackIds.add("system");
+	if (pathsByTrack.mic) trackIds.add("mic");
+	if (!hasDedicatedTracks && pathsByTrack.mixed) trackIds.add("mixed");
+	if (includeEmbeddedInExport && hasEmbeddedAudio) {
+		trackIds.add(pathsByTrack.mic ? "system" : "mixed");
+	}
+	return [...trackIds];
+}
+
+export function hasAudibleSourceAudio(options: {
+	trackIds: SourceTrackId[];
+	sourceAudioTrackSettings?: SourceAudioTrackSettings;
+	clipRegions?: ClipRegion[];
+	sourceAudioTrackSettingsByClip?: Record<string, SourceAudioTrackSettings>;
+}): boolean {
+	const { trackIds, sourceAudioTrackSettings, clipRegions, sourceAudioTrackSettingsByClip } =
+		options;
+	if (trackIds.length === 0) return false;
+	const hasAudibleTrack = (settings?: SourceAudioTrackSettings) =>
+		trackIds.some((trackId) => resolveSourceTrackGain(settings, trackId) > 0);
+	if (clipRegions === undefined) {
+		return hasAudibleTrack(sourceAudioTrackSettings);
+	}
+	if (clipRegions.length === 0) return false;
+	return clipRegions.some((clip) => {
+		if (clip.muted) return false;
+		const clipSettings = {
+			...(sourceAudioTrackSettings ?? {}),
+			...(sourceAudioTrackSettingsByClip?.[clip.id] ?? {}),
+		};
+		return hasAudibleTrack(clipSettings);
+	});
+}
+
+export function hasAudibleExportAudio(options: {
+	videoResource: string | null | undefined;
+	hasEmbeddedAudio: boolean;
+	sourceAudioFallbackPaths?: string[];
+	audioRegions?: AudioRegion[];
+	sourceAudioTrackSettings?: SourceAudioTrackSettings;
+	clipRegions?: ClipRegion[];
+	sourceAudioTrackSettingsByClip?: Record<string, SourceAudioTrackSettings>;
+	clickSoundActive: boolean;
+}): boolean {
+	if (options.clickSoundActive) return true;
+	if ((options.audioRegions ?? []).some((region) => (region.volume ?? 1) > 0)) {
+		return true;
+	}
+	const trackIds = resolveExportAudioTrackIds(
+		options.videoResource,
+		options.hasEmbeddedAudio,
+		options.sourceAudioFallbackPaths,
+	);
+	return hasAudibleSourceAudio({
+		trackIds,
+		sourceAudioTrackSettings: options.sourceAudioTrackSettings,
+		clipRegions: options.clipRegions,
+		sourceAudioTrackSettingsByClip: options.sourceAudioTrackSettingsByClip,
+	});
+}
+
 export function hasClipSourceAudioOverrides(
 	clips?: ClipRegion[],
 	settingsByClip?: Record<string, SourceAudioTrackSettings>,
@@ -149,9 +230,13 @@ export interface PreparedOfflineRender {
 	}>;
 	regionEntries: Array<{ buffer: AudioBuffer; region: AudioRegion }>;
 	clickSound?: {
-		style: CursorClickSoundSettings["style"];
+		buffer: AudioBuffer;
 		volume: number;
-		outputTimesSec: number[];
+		events: Array<{
+			outputTimeSec: number;
+			playbackRate: number;
+			gain: number;
+		}>;
 	};
 	mutedSourceOutputRangesSec: Array<{ startSec: number; endSec: number }>;
 	slices: TimelineSlice[];

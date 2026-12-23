@@ -2,31 +2,34 @@ import type { CursorTelemetryPoint } from "@/components/video-editor/types";
 import { isCursorPress } from "@/components/video-editor/videoPlayback/cursorPress";
 
 export type CursorClickSoundStyle =
-	| "soft-tap"
-	| "mouse-click"
-	| "mechanical-click"
-	| "crisp-tick";
+	| "classic-click"
+	| "deep-click"
+	| "soft-click"
+	| "mouse-click";
 
 export interface CursorClickSoundSettings {
 	enabled: boolean;
 	style: CursorClickSoundStyle;
 	volume: number;
+	naturalVariation: boolean;
 }
 
 export const CLICK_SOUND_STYLES: ReadonlyArray<{
 	value: CursorClickSoundStyle;
 	label: string;
+	fileName: string;
 }> = [
-	{ value: "soft-tap", label: "Soft tap" },
-	{ value: "mouse-click", label: "Mouse click" },
-	{ value: "mechanical-click", label: "Keyboard click" },
-	{ value: "crisp-tick", label: "Crisp tick" },
+	{ value: "classic-click", label: "Classic click", fileName: "classic-click.wav" },
+	{ value: "deep-click", label: "Deep click", fileName: "deep-click.wav" },
+	{ value: "soft-click", label: "Soft click", fileName: "soft-click.wav" },
+	{ value: "mouse-click", label: "Mouse click", fileName: "mouse-click.wav" },
 ];
 
 export const DEFAULT_CURSOR_CLICK_SOUND_SETTINGS: CursorClickSoundSettings = {
 	enabled: false,
 	style: "mouse-click",
 	volume: 0.7,
+	naturalVariation: true,
 };
 
 export interface ClickSoundTimelineSlice {
@@ -36,15 +39,31 @@ export interface ClickSoundTimelineSlice {
 	speed: number;
 }
 
+export interface ClickSoundVariation {
+	playbackRate: number;
+	gain: number;
+}
+
 const CLICK_SOUND_DEDUPE_MS = 1;
+const CLICK_SOUND_BASE_URL = "/sounds/click";
+const NATURAL_PITCH_VARIATION = 0.03;
+const NATURAL_VOLUME_VARIATION = 0.05;
 
 function isClickSoundStyle(value: unknown): value is CursorClickSoundStyle {
 	return (
-		value === "soft-tap" ||
-		value === "mouse-click" ||
-		value === "mechanical-click" ||
-		value === "crisp-tick"
+		value === "classic-click" ||
+		value === "deep-click" ||
+		value === "soft-click" ||
+		value === "mouse-click"
 	);
+}
+
+export function getClickSoundFileName(style: CursorClickSoundStyle): string {
+	return CLICK_SOUND_STYLES.find((option) => option.value === style)?.fileName ?? "mouse-click.wav";
+}
+
+export function getClickSoundFileUrl(style: CursorClickSoundStyle): string {
+	return `${CLICK_SOUND_BASE_URL}/${getClickSoundFileName(style)}`;
 }
 
 export function normalizeCursorClickSoundSettings(
@@ -63,7 +82,46 @@ export function normalizeCursorClickSoundSettings(
 		enabled: typeof raw.enabled === "boolean" ? raw.enabled : fallback.enabled,
 		style: isClickSoundStyle(raw.style) ? raw.style : fallback.style,
 		volume,
+		naturalVariation:
+			typeof raw.naturalVariation === "boolean"
+				? raw.naturalVariation
+				: fallback.naturalVariation,
 	};
+}
+
+export function createClickSoundVariation(options?: {
+	naturalVariation?: boolean;
+	random?: () => number;
+}): ClickSoundVariation {
+	if (options?.naturalVariation === false) {
+		return { playbackRate: 1, gain: 1 };
+	}
+	const random = options?.random ?? Math.random;
+	const nextUnit = () => Math.min(1, Math.max(0, random()));
+	const pitchUnit = nextUnit();
+	const volumeUnit = nextUnit();
+	return {
+		playbackRate: 1 + (pitchUnit * 2 - 1) * NATURAL_PITCH_VARIATION,
+		gain: 1 + (volumeUnit * 2 - 1) * NATURAL_VOLUME_VARIATION,
+	};
+}
+
+export class ClickSoundLoadError extends Error {
+	readonly style: CursorClickSoundStyle;
+	readonly fileName: string;
+
+	constructor(style: CursorClickSoundStyle, cause?: unknown) {
+		const fileName = getClickSoundFileName(style);
+		super(
+			`Click sound file "${fileName}" is missing or could not be loaded. Restore public/sounds/click/${fileName} and try again.`,
+		);
+		this.name = "ClickSoundLoadError";
+		this.style = style;
+		this.fileName = fileName;
+		if (cause !== undefined) {
+			(this as Error & { cause?: unknown }).cause = cause;
+		}
+	}
 }
 
 /** Reuse recorded mouse-down press samples only (no new tracking). */
@@ -131,170 +189,104 @@ export function mapClickEventsToOutputTimesSec(
 	return outputTimesSec;
 }
 
-// Deterministic xorshift32 PRNG so synthesized noise transients are repeatable.
-function createNoiseGenerator(seed: number) {
-	let state = seed >>> 0;
-	return () => {
-		state ^= state << 13;
-		state ^= state >>> 17;
-		state ^= state << 5;
-		return (state >>> 0) / 0x80000000 - 1;
-	};
+const clickSoundDataCache = new Map<CursorClickSoundStyle, Promise<ArrayBuffer>>();
+const decodedClickSoundCache = new Map<CursorClickSoundStyle, Promise<AudioBuffer>>();
+const resolvedClickSoundCache = new Map<CursorClickSoundStyle, AudioBuffer>();
+let decodeContext: OfflineAudioContext | null = null;
+
+function getDecodeContext(): OfflineAudioContext {
+	if (typeof OfflineAudioContext === "undefined") {
+		throw new ClickSoundLoadError("mouse-click");
+	}
+	if (!decodeContext) {
+		decodeContext = new OfflineAudioContext(1, 1, 48_000);
+	}
+	return decodeContext;
 }
 
-/**
- * Procedurally synthesize short, original CC0 click sound waveforms (mono PCM).
- * No external copyrighted audio files are used.
- */
-export function synthesizeClickSamples(
-	style: CursorClickSoundStyle,
-	sampleRate = 48_000,
-): Float32Array {
-	const safeRate = Math.max(8_000, Math.round(sampleRate));
-	const durationSec =
-		style === "soft-tap"
-			? 0.042
-			: style === "mechanical-click"
-				? 0.038
-				: style === "crisp-tick"
-					? 0.018
-					: 0.028;
-	const length = Math.max(1, Math.round(durationSec * safeRate));
-	const samples = new Float32Array(length);
-	const noise = createNoiseGenerator(
-		style === "soft-tap"
-			? 0x1047a2d1
-			: style === "mechanical-click"
-				? 0x5c3e91b7
-				: style === "crisp-tick"
-					? 0x2f8d44a3
-					: 0x3b72c9e5,
-	);
-
-	let prevNoise = 0;
-	let lpState = 0;
-	let phase = 0;
-	let phase2 = 0;
-	let peak = 0;
-
-	for (let i = 0; i < length; i += 1) {
-		const t = i / safeRate;
-		const n = noise();
-		const hpNoise = n - prevNoise;
-		prevNoise = n;
-		lpState += 0.28 * (n - lpState);
-
-		let sample = 0;
-		if (style === "soft-tap") {
-			// Gentle damped pitch-drop tap with a soft attack.
-			const freq = 135 + 220 * Math.exp(-t * 95);
-			phase += (2 * Math.PI * freq) / safeRate;
-			const env = (1 - Math.exp(-t * 1400)) * Math.exp(-t * 85);
-			sample = Math.sin(phase) * env * 0.92 + lpState * Math.exp(-t * 280) * 0.16;
-		} else if (style === "mechanical-click") {
-			// Snappy key switch transient plus resonant keycap body.
-			const freq1 = 520 + 480 * Math.exp(-t * 190);
-			const freq2 = 2950 * Math.exp(-t * 90);
-			phase += (2 * Math.PI * freq1) / safeRate;
-			phase2 += (2 * Math.PI * Math.max(900, freq2)) / safeRate;
-			const attack = 1 - Math.exp(-t * 3200);
-			const transient = hpNoise * Math.exp(-t * 520) * 0.55;
-			const body = Math.sin(phase) * Math.exp(-t * 135) * 0.52;
-			const snap = Math.sin(phase2) * Math.exp(-t * 420) * 0.35;
-			sample = attack * (transient + body + snap);
-		} else if (style === "crisp-tick") {
-			// Minimal short high-frequency tick.
-			const freq = 1950 + 950 * Math.exp(-t * 320);
-			phase += (2 * Math.PI * freq) / safeRate;
-			const attack = 1 - Math.exp(-t * 4500);
-			const transient = hpNoise * Math.exp(-t * 780) * 0.35;
-			const tone = Math.sin(phase) * Math.exp(-t * 290) * 0.72;
-			sample = attack * (tone + transient);
-		} else {
-			// Classic crisp mouse microswitch click.
-			const bodyFreq = 260 + 210 * Math.exp(-t * 160);
-			const snapFreq = 2150;
-			phase += (2 * Math.PI * bodyFreq) / safeRate;
-			phase2 += (2 * Math.PI * snapFreq) / safeRate;
-			const attack = 1 - Math.exp(-t * 4000);
-			const transient = hpNoise * Math.exp(-t * 620) * 0.6;
-			const snap = Math.sin(phase2) * Math.exp(-t * 480) * 0.34;
-			const body = Math.sin(phase) * Math.exp(-t * 185) * 0.45;
-			sample = attack * (transient + snap + body);
+async function fetchClickSoundData(style: CursorClickSoundStyle): Promise<ArrayBuffer> {
+	const cached = clickSoundDataCache.get(style);
+	if (cached) return cached;
+	const request = (async () => {
+		let response: Response;
+		try {
+			response = await fetch(getClickSoundFileUrl(style));
+		} catch (error) {
+			throw new ClickSoundLoadError(style, error);
 		}
-
-		// Tiny fade-out at the tail to avoid DC clicks.
-		const fadeSamples = Math.min(32, Math.floor(length * 0.15));
-		if (i >= length - fadeSamples) {
-			sample *= (length - 1 - i) / Math.max(1, fadeSamples);
+		if (!response.ok) {
+			throw new ClickSoundLoadError(style);
 		}
-
-		samples[i] = sample;
-		const abs = Math.abs(sample);
-		if (abs > peak) peak = abs;
-	}
-
-	if (peak > 0) {
-		const scale = 0.9 / peak;
-		for (let i = 0; i < length; i += 1) {
-			samples[i] *= scale;
+		try {
+			return await response.arrayBuffer();
+		} catch (error) {
+			throw new ClickSoundLoadError(style, error);
 		}
-	}
-
-	return samples;
+	})().catch((error) => {
+		clickSoundDataCache.delete(style);
+		throw error;
+	});
+	clickSoundDataCache.set(style, request);
+	return request;
 }
 
-const audioBufferCache = new WeakMap<
-	BaseAudioContext,
-	Partial<Record<CursorClickSoundStyle, AudioBuffer>>
->();
+/** Decode a bundled click sound once and reuse it for instant preview playback. */
+export function loadClickSoundBuffer(style: CursorClickSoundStyle): Promise<AudioBuffer> {
+	const cached = decodedClickSoundCache.get(style);
+	if (cached) return cached;
+	const request = (async () => {
+		const data = await fetchClickSoundData(style);
+		try {
+			const buffer = await getDecodeContext().decodeAudioData(data.slice(0));
+			resolvedClickSoundCache.set(style, buffer);
+			return buffer;
+		} catch (error) {
+			throw new ClickSoundLoadError(style, error);
+		}
+	})().catch((error) => {
+		decodedClickSoundCache.delete(style);
+		throw error;
+	});
+	decodedClickSoundCache.set(style, request);
+	return request;
+}
 
-export function createClickSoundBuffer(
-	ctx: BaseAudioContext,
-	style: CursorClickSoundStyle,
-): AudioBuffer {
-	let cached = audioBufferCache.get(ctx);
-	if (!cached) {
-		cached = {};
-		audioBufferCache.set(ctx, cached);
-	}
-	const existing = cached[style];
-	if (existing) return existing;
+export function getCachedClickSoundBuffer(style: CursorClickSoundStyle): AudioBuffer | undefined {
+	return resolvedClickSoundCache.get(style);
+}
 
-	const samples = synthesizeClickSamples(style, ctx.sampleRate);
-	const buffer = ctx.createBuffer(1, samples.length, ctx.sampleRate);
-	buffer.getChannelData(0).set(samples);
-	cached[style] = buffer;
-	return buffer;
+export async function preloadClickSoundBuffers(
+	styles: CursorClickSoundStyle[] = CLICK_SOUND_STYLES.map((option) => option.value),
+): Promise<void> {
+	await Promise.all(styles.map((style) => loadClickSoundBuffer(style)));
 }
 
 let sharedPreviewContext: AudioContext | null = null;
 
-/** Play one click sample immediately (used when picking a sound style in the UI). */
-export function previewClickSound(style: CursorClickSoundStyle, volume: number): void {
+/** Play one real click sample immediately (used when picking a sound style in the UI). */
+export async function previewClickSound(
+	style: CursorClickSoundStyle,
+	volume: number,
+	naturalVariation = true,
+): Promise<void> {
 	if (typeof window === "undefined" || typeof AudioContext === "undefined") return;
 	const gainValue = Math.max(0, Math.min(1, volume));
 	if (gainValue <= 0) return;
-	try {
-		if (!sharedPreviewContext || sharedPreviewContext.state === "closed") {
-			sharedPreviewContext = new AudioContext({ latencyHint: "interactive" });
-		}
-		const ctx = sharedPreviewContext;
-		const play = () => {
-			const source = ctx.createBufferSource();
-			source.buffer = createClickSoundBuffer(ctx, style);
-			const gain = ctx.createGain();
-			gain.gain.value = gainValue;
-			source.connect(gain);
-			gain.connect(ctx.destination);
-			source.start();
-		};
-		if (ctx.state === "suspended") {
-			void ctx.resume().then(play).catch(() => undefined);
-		} else {
-			play();
-		}
-	} catch {
-		// Ignore audio autoplay / hardware errors in preview.
+	const buffer = await loadClickSoundBuffer(style);
+	if (!sharedPreviewContext || sharedPreviewContext.state === "closed") {
+		sharedPreviewContext = new AudioContext({ latencyHint: "interactive" });
 	}
+	const ctx = sharedPreviewContext;
+	if (ctx.state === "suspended") {
+		await ctx.resume();
+	}
+	const variation = createClickSoundVariation({ naturalVariation });
+	const source = ctx.createBufferSource();
+	source.buffer = buffer;
+	source.playbackRate.value = variation.playbackRate;
+	const gain = ctx.createGain();
+	gain.gain.value = gainValue * variation.gain;
+	source.connect(gain);
+	gain.connect(ctx.destination);
+	source.start();
 }

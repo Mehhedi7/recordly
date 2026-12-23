@@ -11,9 +11,10 @@ import {
 	getTimelineDurationMs,
 } from "@/components/video-editor/types";
 import {
-	createClickSoundBuffer,
+	createClickSoundVariation,
 	getClickSoundEventsMs,
 	hasActiveClickSound,
+	loadClickSoundBuffer,
 	mapClickEventsToOutputTimesSec,
 } from "@/lib/audio/clickSounds";
 import { buildResolvedAudioPlan } from "@/lib/exporter/audioRoutingEngine";
@@ -97,14 +98,13 @@ export class OfflineAudioProcessor extends AudioMediaProcessor {
 		const embeddedTrackId = resolvedPlan.pathsByTrack.mic ? "system" : "mixed";
 
 		// Decode embedded source audio separately from companion sidecars.
-		const mainBuffer = resolvedPlan.includeEmbeddedInExport
-			? await this.decodeAudioFromUrl(videoUrl)
-			: null;
 		const mainBufferGain = resolveSourceTrackGain(sourceAudioTrackSettings, embeddedTrackId);
+		const shouldDecodeEmbedded = resolvedPlan.includeEmbeddedInExport && mainBufferGain > 0;
+		const mainBuffer = shouldDecodeEmbedded ? await this.decodeAudioFromUrl(videoUrl) : null;
 		const mainBufferEntry = mainBuffer ? { buffer: mainBuffer, gain: mainBufferGain } : null;
 		if (this.cancelled) throw new Error("Export cancelled");
 
-		// Decode companion / sidecar audio files
+		// Decode companion / sidecar audio files, skipping tracks muted to zero.
 		const companionEntries: Array<{
 			buffer: AudioBuffer;
 			startDelaySec: number;
@@ -114,16 +114,20 @@ export class OfflineAudioProcessor extends AudioMediaProcessor {
 		const refDuration =
 			mainBuffer?.duration ??
 			(resolvedPlan.playbackPaths.length > 0 ? await this.getMediaDurationSec(videoUrl) : 0);
+		let hasAudibleExternalTrack = false;
 		for (const audioPath of resolvedPlan.playbackPaths) {
 			if (this.cancelled) throw new Error("Export cancelled");
+			const trackId = getSourceTrackIdFromPath(audioPath);
+			const gain = resolveSourceTrackGain(sourceAudioTrackSettings, trackId);
+			if (gain <= 0) continue;
+			hasAudibleExternalTrack = true;
 			const buffer = await this.decodeAudioFromUrl(audioPath);
 			if (!buffer) continue;
 
-			const trackId = getSourceTrackIdFromPath(audioPath);
 			companionEntries.push({
 				buffer,
 				trackId,
-				gain: resolveSourceTrackGain(sourceAudioTrackSettings, trackId),
+				gain,
 				startDelaySec: estimateCompanionAudioStartDelaySeconds(
 					refDuration,
 					buffer.duration,
@@ -136,8 +140,10 @@ export class OfflineAudioProcessor extends AudioMediaProcessor {
 
 		// Decode audio region overlay files
 		const regionEntries: Array<{ buffer: AudioBuffer; region: AudioRegion }> = [];
+		const hasAudibleAudioRegion = audioRegions.some((region) => (region.volume ?? 1) > 0);
 		for (const region of audioRegions) {
 			if (this.cancelled) throw new Error("Export cancelled");
+			if (!((region.volume ?? 1) > 0)) continue;
 			const buffer = await this.decodeAudioFromUrl(region.audioPath);
 			if (buffer) regionEntries.push({ buffer, region });
 		}
@@ -149,14 +155,22 @@ export class OfflineAudioProcessor extends AudioMediaProcessor {
 		const primaryBuffer = mainBufferEntry?.buffer ?? companionEntries[0]?.buffer ?? null;
 		if (!primaryBuffer && regionEntries.length === 0 && !clickSoundActive) {
 			if (this.cancelled) throw new Error("Export cancelled");
-			const sources: string[] = resolvedPlan.playbackPaths.map((path) => {
-				const track = getSourceTrackIdFromPath(path);
-				return track === "mic" ? "microphone" : track;
-			});
-			if (audioRegions.length > 0) sources.push("timeline");
-			throw new Error(
-				`Could not decode the ${sources.join(" or ") || "recording"} audio. Check that the original audio files are available and playable.`,
-			);
+			const hasOnlyMutedExternalTracks =
+				resolvedPlan.playbackPaths.length > 0 && !hasAudibleExternalTrack;
+			const hasExpectedAudibleAudio =
+				hasAudibleExternalTrack ||
+				hasAudibleAudioRegion ||
+				(shouldDecodeEmbedded && !hasOnlyMutedExternalTracks);
+			if (hasExpectedAudibleAudio) {
+				const sources: string[] = resolvedPlan.playbackPaths.map((path) => {
+					const track = getSourceTrackIdFromPath(path);
+					return track === "mic" ? "microphone" : track;
+				});
+				if (audioRegions.length > 0) sources.push("timeline");
+				throw new Error(
+					`Could not decode the ${sources.join(" or ") || "recording"} audio. Check that the original audio files are available and playable.`,
+				);
+			}
 		}
 
 		let sourceDurationSec: number;
@@ -225,17 +239,32 @@ export class OfflineAudioProcessor extends AudioMediaProcessor {
 				endSec: Math.max(0, clip.endMs / 1000),
 			}));
 
-		const clickSound =
-			clickSoundActive && clickSoundOptions?.cursorClickSound
-				? {
-						style: clickSoundOptions.cursorClickSound.style,
-						volume: Math.max(0, Math.min(1, clickSoundOptions.cursorClickSound.volume)),
-						outputTimesSec: mapClickEventsToOutputTimesSec(
-							getClickSoundEventsMs(clickSoundOptions.cursorTelemetry),
-							slices,
-						),
-					}
-				: undefined;
+		let clickSound: PreparedOfflineRender["clickSound"];
+		if (clickSoundActive && clickSoundOptions?.cursorClickSound) {
+			const clickSettings = clickSoundOptions.cursorClickSound;
+			const outputTimesSec = mapClickEventsToOutputTimesSec(
+				getClickSoundEventsMs(clickSoundOptions.cursorTelemetry),
+				slices,
+			);
+			if (outputTimesSec.length > 0) {
+				const buffer = await loadClickSoundBuffer(clickSettings.style);
+				if (this.cancelled) throw new Error("Export cancelled");
+				clickSound = {
+					buffer,
+					volume: Math.max(0, Math.min(1, clickSettings.volume)),
+					events: outputTimesSec.map((outputTimeSec) => {
+						const variation = createClickSoundVariation({
+							naturalVariation: clickSettings.naturalVariation,
+						});
+						return {
+							outputTimeSec,
+							playbackRate: variation.playbackRate,
+							gain: variation.gain,
+						};
+					}),
+				};
+			}
+		}
 
 		return {
 			usesClipTimeline: clipRegions !== undefined,
@@ -426,8 +455,8 @@ export class OfflineAudioProcessor extends AudioMediaProcessor {
 				);
 			}
 
-			// Schedule synthesized click sounds
-			if (prepared.clickSound && prepared.clickSound.outputTimesSec.length > 0) {
+			// Schedule bundled click sounds
+			if (prepared.clickSound && prepared.clickSound.events.length > 0) {
 				this.scheduleClickSoundsForChunk(
 					offlineCtx,
 					prepared.clickSound,
@@ -447,34 +476,39 @@ export class OfflineAudioProcessor extends AudioMediaProcessor {
 		}
 	}
 
-	// Schedule synthesized cursor click sounds that overlap the chunk window.
+	// Schedule bundled cursor click sounds that overlap the chunk window.
 	protected scheduleClickSoundsForChunk(
 		ctx: OfflineAudioContext,
 		clickSound: NonNullable<PreparedOfflineRender["clickSound"]>,
 		chunkOutputStartSec: number,
 		chunkDurationSec: number,
 	): void {
-		if (clickSound.volume <= 0 || clickSound.outputTimesSec.length === 0) return;
-		const buffer = createClickSoundBuffer(ctx, clickSound.style);
-		const gainNode = ctx.createGain();
-		gainNode.gain.value = Math.max(0, Math.min(1, clickSound.volume));
-		gainNode.connect(ctx.destination);
-
+		if (clickSound.volume <= 0 || clickSound.events.length === 0) return;
+		const { buffer } = clickSound;
+		const baseGain = Math.max(0, Math.min(1, clickSound.volume));
 		const chunkEndSec = chunkOutputStartSec + chunkDurationSec;
-		for (const outputTimeSec of clickSound.outputTimesSec) {
-			const clickEndSec = outputTimeSec + buffer.duration;
-			if (clickEndSec <= chunkOutputStartSec || outputTimeSec >= chunkEndSec) continue;
-			const localStartSec = Math.max(0, outputTimeSec - chunkOutputStartSec);
-			const bufferOffsetSec = Math.max(0, chunkOutputStartSec - outputTimeSec);
-			const maxDurationSec = Math.min(
-				buffer.duration - bufferOffsetSec,
-				chunkDurationSec - localStartSec,
+		for (const event of clickSound.events) {
+			const playbackRate = event.playbackRate > 0 ? event.playbackRate : 1;
+			const clickEndSec = event.outputTimeSec + buffer.duration / playbackRate;
+			if (clickEndSec <= chunkOutputStartSec || event.outputTimeSec >= chunkEndSec) continue;
+			const localStartSec = Math.max(0, event.outputTimeSec - chunkOutputStartSec);
+			const bufferOffsetSec = Math.max(
+				0,
+				(chunkOutputStartSec - event.outputTimeSec) * playbackRate,
 			);
-			if (maxDurationSec <= 0.0005) continue;
+			const maxBufferDurationSec = Math.min(
+				buffer.duration - bufferOffsetSec,
+				(chunkDurationSec - localStartSec) * playbackRate,
+			);
+			if (maxBufferDurationSec <= 0.0005) continue;
 			const source = ctx.createBufferSource();
 			source.buffer = buffer;
+			source.playbackRate.value = playbackRate;
+			const gainNode = ctx.createGain();
+			gainNode.gain.value = baseGain * event.gain;
 			source.connect(gainNode);
-			source.start(localStartSec, bufferOffsetSec, maxDurationSec);
+			gainNode.connect(ctx.destination);
+			source.start(localStartSec, bufferOffsetSec, maxBufferDurationSec);
 		}
 	}
 
